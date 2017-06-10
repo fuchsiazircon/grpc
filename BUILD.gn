@@ -17,8 +17,6 @@ config("grpc_config") {
   ]
 }
 
-
-
 source_set("gpr") {
   sources = [
     "include/grpc/impl/codegen/atm.h",
@@ -123,15 +121,11 @@ source_set("gpr") {
     "src/core/lib/support/tmpfile_windows.c",
     "src/core/lib/support/wrap_memcpy.c",
   ]
-  deps = [
-  ]
 
   public_configs = [
     ":grpc_config",
   ]
 }
-
-
 
 source_set("grpc") {
   sources = [
@@ -173,6 +167,10 @@ source_set("grpc") {
     "src/core/ext/census/census_interface.h",
     "src/core/ext/census/census_rpc_stats.h",
     "src/core/ext/census/context.c",
+    "src/core/ext/census/gen/census.pb.c",
+    "src/core/ext/census/gen/census.pb.h",
+    "src/core/ext/census/gen/trace_context.pb.c",
+    "src/core/ext/census/gen/trace_context.pb.h",
     "src/core/ext/census/grpc_context.c",
     "src/core/ext/census/grpc_filter.c",
     "src/core/ext/census/grpc_filter.h",
@@ -218,6 +216,10 @@ source_set("grpc") {
     "src/core/ext/filters/client_channel/lb_policy/grpclb/grpclb_channel_secure.c",
     "src/core/ext/filters/client_channel/lb_policy/grpclb/grpclb_client_stats.c",
     "src/core/ext/filters/client_channel/lb_policy/grpclb/grpclb_client_stats.h",
+    "src/core/ext/filters/client_channel/lb_policy/grpclb/load_balancer_api.c",
+    "src/core/ext/filters/client_channel/lb_policy/grpclb/load_balancer_api.h",
+    "src/core/ext/filters/client_channel/lb_policy/grpclb/proto/grpc/lb/v1/load_balancer.pb.c",
+    "src/core/ext/filters/client_channel/lb_policy/grpclb/proto/grpc/lb/v1/load_balancer.pb.h",
     "src/core/ext/filters/client_channel/lb_policy/pick_first/pick_first.c",
     "src/core/ext/filters/client_channel/lb_policy/round_robin/round_robin.c",
     "src/core/ext/filters/client_channel/lb_policy_factory.c",
@@ -232,11 +234,6 @@ source_set("grpc") {
     "src/core/ext/filters/client_channel/proxy_mapper_registry.h",
     "src/core/ext/filters/client_channel/resolver.c",
     "src/core/ext/filters/client_channel/resolver.h",
-    "src/core/ext/filters/client_channel/resolver/dns/c_ares/dns_resolver_ares.c",
-    "src/core/ext/filters/client_channel/resolver/dns/c_ares/grpc_ares_ev_driver.h",
-    "src/core/ext/filters/client_channel/resolver/dns/c_ares/grpc_ares_ev_driver_posix.c",
-    "src/core/ext/filters/client_channel/resolver/dns/c_ares/grpc_ares_wrapper.c",
-    "src/core/ext/filters/client_channel/resolver/dns/c_ares/grpc_ares_wrapper.h",
     "src/core/ext/filters/client_channel/resolver/dns/native/dns_resolver.c",
     "src/core/ext/filters/client_channel/resolver/sockaddr/sockaddr_resolver.c",
     "src/core/ext/filters/client_channel/resolver_factory.c",
@@ -251,6 +248,13 @@ source_set("grpc") {
     "src/core/ext/filters/client_channel/subchannel_index.h",
     "src/core/ext/filters/client_channel/uri_parser.c",
     "src/core/ext/filters/client_channel/uri_parser.h",
+    # TODO(rudominer) Investigate adding c-ares or understand the ramifications of
+    # not doing so.
+    # "src/core/ext/filters/client_channel/resolver/dns/c_ares/dns_resolver_ares.c",
+    # "src/core/ext/filters/client_channel/resolver/dns/c_ares/grpc_ares_ev_driver.h",
+    # "src/core/ext/filters/client_channel/resolver/dns/c_ares/grpc_ares_ev_driver_posix.c",
+    # "src/core/ext/filters/client_channel/resolver/dns/c_ares/grpc_ares_wrapper.c",
+    # "src/core/ext/filters/client_channel/resolver/dns/c_ares/grpc_ares_wrapper.h",
     "src/core/ext/filters/deadline/deadline_filter.c",
     "src/core/ext/filters/deadline/deadline_filter.h",
     "src/core/ext/filters/http/client/http_client_filter.c",
@@ -625,13 +629,22 @@ source_set("grpc") {
     "//third_party/zlib",
     ":gpr",
   ]
-
   public_configs = [
     ":grpc_config",
   ]
 }
 
-
+source_set("nanopb") {
+  sources = [
+    "third_party/nanopb/pb.h",
+    "third_party/nanopb/pb_common.c",
+    "third_party/nanopb/pb_common.h",
+    "third_party/nanopb/pb_decode.c",
+    "third_party/nanopb/pb_decode.h",
+    "third_party/nanopb/pb_encode.c",
+    "third_party/nanopb/pb_encode.h",
+  ]
+}
 
 source_set("grpc++") {
   sources = [
@@ -763,6 +776,8 @@ source_set("grpc++") {
     "src/cpp/server/dynamic_thread_pool.h",
     "src/cpp/server/health/default_health_check_service.cc",
     "src/cpp/server/health/default_health_check_service.h",
+    "src/cpp/server/health/health.pb.c",
+    "src/cpp/server/health/health.pb.h",
     "src/cpp/server/health/health_check_service.cc",
     "src/cpp/server/health/health_check_service_server_builder_option.cc",
     "src/cpp/server/insecure_server_credentials.cc",
@@ -786,8 +801,8 @@ source_set("grpc++") {
     "//third_party/boringssl",
     "//third_party/protobuf:protobuf_lite",
     ":grpc",
+    ":nanopb",
   ]
-
   public_configs = [
     ":grpc_config",
   ]
@@ -850,7 +865,6 @@ executable("grpc_cpp_plugin") {
     "//third_party/protobuf:protoc_lib",
     ":grpc_plugin_support",
   ]
-
   configs += [
     "//third_party/protobuf:protobuf_config",
   ]
@@ -858,5 +872,3 @@ executable("grpc_cpp_plugin") {
 }
 
 }
-
-
