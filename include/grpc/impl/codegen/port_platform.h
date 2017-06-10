@@ -285,6 +285,8 @@
 #else /* _LP64 */
 #define GPR_ARCH_32 1
 #endif /* _LP64 */
+#elif defined(__Fuchsia__)
+#error "TODO(rudominer) handle case __Fuchsia__"
 #else
 #error "Could not auto-detect platform"
 #endif
