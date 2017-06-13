@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "key": {
+        "uuid": "4c1c0afc_ed5a98bb",
+        "filename": "src/core/lib/iomgr/port.h",
+        "patchSetId": 5
+      },
+      "lineNbr": 135,
+      "author": {
+        "id": 7020
+      },
+      "writtenOn": "2017-06-13T22:55:30Z",
+      "side": 1,
+      "message": "Can you say a bit more about \"Check\"? Check that it\u0027s needed?",
+      "range": {
+        "startLine": 135,
+        "startChar": 19,
+        "endLine": 135,
+        "endChar": 24
+      },
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": false
+    }
+  ]
+}
