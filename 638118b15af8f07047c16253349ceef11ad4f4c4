@@ -2,6 +2,138 @@
   "comments": [
     {
       "key": {
+        "uuid": "1dd6b97f_3b0e679f",
+        "filename": "BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 6,
+      "author": {
+        "id": 5050
+      },
+      "writtenOn": "2017-06-13T23:15:09Z",
+      "side": 1,
+      "message": "This script should be part of this repository (and this comment should be updated).",
+      "range": {
+        "startLine": 6,
+        "startChar": 15,
+        "endLine": 6,
+        "endChar": 50
+      },
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    },
+    {
+      "key": {
+        "uuid": "f6ea4deb_481e6dc4",
+        "filename": "BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 22,
+      "author": {
+        "id": 5050
+      },
+      "writtenOn": "2017-06-13T23:15:09Z",
+      "side": 1,
+      "message": "This shouldn\u0027t be needed in Fuchsia since we don\u0027t use libstdc++.",
+      "range": {
+        "startLine": 17,
+        "startChar": 4,
+        "endLine": 22,
+        "endChar": 27
+      },
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    },
+    {
+      "key": {
+        "uuid": "52ccdef4_41f52eda",
+        "filename": "BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 131,
+      "author": {
+        "id": 5050
+      },
+      "writtenOn": "2017-06-13T23:15:09Z",
+      "side": 1,
+      "message": "This can be deleted.",
+      "range": {
+        "startLine": 130,
+        "startChar": 2,
+        "endLine": 131,
+        "endChar": 3
+      },
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    },
+    {
+      "key": {
+        "uuid": "9a97f6e6_555ddade",
+        "filename": "BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 860,
+      "author": {
+        "id": 5050
+      },
+      "writtenOn": "2017-06-13T23:15:09Z",
+      "side": 1,
+      "message": "This should be indented.",
+      "range": {
+        "startLine": 822,
+        "startChar": 0,
+        "endLine": 860,
+        "endChar": 1
+      },
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    },
+    {
+      "key": {
+        "uuid": "ec6218c0_198e5ffc",
+        "filename": "BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 864,
+      "author": {
+        "id": 5050
+      },
+      "writtenOn": "2017-06-13T23:15:09Z",
+      "side": 1,
+      "message": "These two blocks can be combined.",
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    },
+    {
+      "key": {
+        "uuid": "9a1ae803_8bdd2b29",
+        "filename": "BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 878,
+      "author": {
+        "id": 5050
+      },
+      "writtenOn": "2017-06-13T23:15:09Z",
+      "side": 1,
+      "message": "Ditto",
+      "range": {
+        "startLine": 866,
+        "startChar": 0,
+        "endLine": 878,
+        "endChar": 1
+      },
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    },
+    {
+      "key": {
         "uuid": "4c1c0afc_ed5a98bb",
         "filename": "src/core/lib/iomgr/port.h",
         "patchSetId": 5
@@ -22,6 +154,23 @@
       "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
       "unresolved": false
+    },
+    {
+      "key": {
+        "uuid": "c4292197_2a7c9a5a",
+        "filename": "templates/BUILD.gn.template",
+        "patchSetId": 5
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 5050
+      },
+      "writtenOn": "2017-06-13T23:15:09Z",
+      "side": 1,
+      "message": "This file should be updated to reflect the comments in the generated BUILD.gn file.",
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
     }
   ]
 }
