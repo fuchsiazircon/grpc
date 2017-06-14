@@ -25,6 +25,30 @@
     },
     {
       "key": {
+        "uuid": "1a5a04fa_2be0140a",
+        "filename": "BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 6,
+      "author": {
+        "id": 5240
+      },
+      "writtenOn": "2017-06-14T23:04:34Z",
+      "side": 1,
+      "message": "It is part of this repository.",
+      "parentUuid": "1dd6b97f_3b0e679f",
+      "range": {
+        "startLine": 6,
+        "startChar": 15,
+        "endLine": 6,
+        "endChar": 50
+      },
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    },
+    {
+      "key": {
         "uuid": "f6ea4deb_481e6dc4",
         "filename": "BUILD.gn",
         "patchSetId": 5
@@ -36,6 +60,30 @@
       "writtenOn": "2017-06-13T23:15:09Z",
       "side": 1,
       "message": "This shouldn\u0027t be needed in Fuchsia since we don\u0027t use libstdc++.",
+      "range": {
+        "startLine": 17,
+        "startChar": 4,
+        "endLine": 22,
+        "endChar": 27
+      },
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    },
+    {
+      "key": {
+        "uuid": "53f52065_4bb9a680",
+        "filename": "BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 22,
+      "author": {
+        "id": 5240
+      },
+      "writtenOn": "2017-06-14T23:04:34Z",
+      "side": 1,
+      "message": "Done. Also modified the template.",
+      "parentUuid": "f6ea4deb_481e6dc4",
       "range": {
         "startLine": 17,
         "startChar": 4,
@@ -71,6 +119,30 @@
     },
     {
       "key": {
+        "uuid": "5bd450d3_e8c69371",
+        "filename": "BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 131,
+      "author": {
+        "id": 5240
+      },
+      "writtenOn": "2017-06-14T23:04:34Z",
+      "side": 1,
+      "message": "Done. Also modified the template.",
+      "parentUuid": "52ccdef4_41f52eda",
+      "range": {
+        "startLine": 130,
+        "startChar": 2,
+        "endLine": 131,
+        "endChar": 3
+      },
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    },
+    {
+      "key": {
         "uuid": "9a97f6e6_555ddade",
         "filename": "BUILD.gn",
         "patchSetId": 5
@@ -82,6 +154,30 @@
       "writtenOn": "2017-06-13T23:15:09Z",
       "side": 1,
       "message": "This should be indented.",
+      "range": {
+        "startLine": 822,
+        "startChar": 0,
+        "endLine": 860,
+        "endChar": 1
+      },
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    },
+    {
+      "key": {
+        "uuid": "097167fa_56751b6f",
+        "filename": "BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 860,
+      "author": {
+        "id": 5240
+      },
+      "writtenOn": "2017-06-14T23:04:34Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "9a97f6e6_555ddade",
       "range": {
         "startLine": 822,
         "startChar": 0,
@@ -111,6 +207,24 @@
     },
     {
       "key": {
+        "uuid": "bac1261e_0e2486a9",
+        "filename": "BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 864,
+      "author": {
+        "id": 5240
+      },
+      "writtenOn": "2017-06-14T23:04:34Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "ec6218c0_198e5ffc",
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    },
+    {
+      "key": {
         "uuid": "9a1ae803_8bdd2b29",
         "filename": "BUILD.gn",
         "patchSetId": 5
@@ -122,6 +236,30 @@
       "writtenOn": "2017-06-13T23:15:09Z",
       "side": 1,
       "message": "Ditto",
+      "range": {
+        "startLine": 866,
+        "startChar": 0,
+        "endLine": 878,
+        "endChar": 1
+      },
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    },
+    {
+      "key": {
+        "uuid": "5f0b01e8_960e6a28",
+        "filename": "BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 878,
+      "author": {
+        "id": 5240
+      },
+      "writtenOn": "2017-06-14T23:04:34Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "9a1ae803_8bdd2b29",
       "range": {
         "startLine": 866,
         "startChar": 0,
@@ -157,6 +295,30 @@
     },
     {
       "key": {
+        "uuid": "cae2b0d6_bbcb8c9a",
+        "filename": "src/core/lib/iomgr/port.h",
+        "patchSetId": 5
+      },
+      "lineNbr": 135,
+      "author": {
+        "id": 5240
+      },
+      "writtenOn": "2017-06-14T23:04:34Z",
+      "side": 1,
+      "message": "Changed it to \"Check that this does something we want.\"",
+      "parentUuid": "4c1c0afc_ed5a98bb",
+      "range": {
+        "startLine": 135,
+        "startChar": 19,
+        "endLine": 135,
+        "endChar": 24
+      },
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": false
+    },
+    {
+      "key": {
         "uuid": "c4292197_2a7c9a5a",
         "filename": "templates/BUILD.gn.template",
         "patchSetId": 5
@@ -168,6 +330,24 @@
       "writtenOn": "2017-06-13T23:15:09Z",
       "side": 1,
       "message": "This file should be updated to reflect the comments in the generated BUILD.gn file.",
+      "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    },
+    {
+      "key": {
+        "uuid": "5b1b5be6_eb20775f",
+        "filename": "templates/BUILD.gn.template",
+        "patchSetId": 5
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 5240
+      },
+      "writtenOn": "2017-06-14T23:04:34Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "c4292197_2a7c9a5a",
       "revId": "638118b15af8f07047c16253349ceef11ad4f4c4",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
       "unresolved": true
