@@ -86,8 +86,10 @@ static grpc_error *prepare_socket(const grpc_resolved_address *addr, int fd,
   err = grpc_set_socket_cloexec(fd, 1);
   if (err != GRPC_ERROR_NONE) goto error;
   if (!grpc_is_unix_socket(addr)) {
-    err = grpc_set_socket_low_latency(fd, 1);
-    if (err != GRPC_ERROR_NONE) goto error;
+    // TODO(rudominer) At the moment Magenta does not support setting the
+    // socket option TCP_NODELAY. See the note in //apps/netstack/socket_conv.go
+    // err = grpc_set_socket_low_latency(fd, 1);
+    // if (err != GRPC_ERROR_NONE) goto error;
   }
   err = grpc_set_socket_no_sigpipe_if_possible(fd);
   if (err != GRPC_ERROR_NONE) goto error;

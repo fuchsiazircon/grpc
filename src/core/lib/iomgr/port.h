@@ -129,7 +129,10 @@
 #define GRPC_HAVE_IFADDRS 1
 #define GRPC_HAVE_IPV6_RECVPKTINFO 1
 #define GRPC_HAVE_IP_PKTINFO 1
-#define GRPC_HAVE_MSG_NOSIGNAL 1
+// TODO(rudominer) Currently Magenta does not support flags in the sendmsg
+// syscall so we cannot use the MSG_NOSIGNAL flag. See the TODO in
+//  mxsio_sendmsg_stream() in //magenta/system/ulib/mxio/remotesocket.c
+#undef GRPC_HAVE_MSG_NOSIGNAL
 #define GRPC_HAVE_UNIX_SOCKET 1
 #define GRPC_POSIX_WAKEUP_FD 1
 // TODO(rudominer) Check that this does something we want.
