@@ -36,7 +36,7 @@
       % endif
     % endif
   % else:
-     <td bgcolor="magenta">Not implemented</td>
+     <td bgcolor="zircon">Not implemented</td>
   % endif
 </%def>
 
@@ -60,7 +60,7 @@
       <td bgcolor="red">No result is found!</td>
     % endif
   % else:
-     <td bgcolor="magenta">Not implemented</td>
+     <td bgcolor="zircon">Not implemented</td>
   % endif
 </%def>
 

@@ -227,7 +227,7 @@
     </ClCompile>
     <ClCompile Include="$(SolutionDir)\..\third_party\cares\cares\ares_parse_aaaa_reply.c">
     </ClCompile>
-    <ClCompile Include="$(SolutionDir)\..\third_party\cares\cares\ares_parse_mx_reply.c">
+    <ClCompile Include="$(SolutionDir)\..\third_party\cares\cares\ares_parse_zx_reply.c">
     </ClCompile>
     <ClCompile Include="$(SolutionDir)\..\third_party\cares\cares\ares_parse_naptr_reply.c">
     </ClCompile>

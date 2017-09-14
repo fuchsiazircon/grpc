@@ -4128,7 +4128,7 @@ add_library(ares
   third_party/cares/cares/ares_options.c
   third_party/cares/cares/ares_parse_a_reply.c
   third_party/cares/cares/ares_parse_aaaa_reply.c
-  third_party/cares/cares/ares_parse_mx_reply.c
+  third_party/cares/cares/ares_parse_zx_reply.c
   third_party/cares/cares/ares_parse_naptr_reply.c
   third_party/cares/cares/ares_parse_ns_reply.c
   third_party/cares/cares/ares_parse_ptr_reply.c

@@ -1128,7 +1128,7 @@ Gem::Specification.new do |s|
   s.files += %w( third_party/cares/cares/ares_options.c )
   s.files += %w( third_party/cares/cares/ares_parse_a_reply.c )
   s.files += %w( third_party/cares/cares/ares_parse_aaaa_reply.c )
-  s.files += %w( third_party/cares/cares/ares_parse_mx_reply.c )
+  s.files += %w( third_party/cares/cares/ares_parse_zx_reply.c )
   s.files += %w( third_party/cares/cares/ares_parse_naptr_reply.c )
   s.files += %w( third_party/cares/cares/ares_parse_ns_reply.c )
   s.files += %w( third_party/cares/cares/ares_parse_ptr_reply.c )

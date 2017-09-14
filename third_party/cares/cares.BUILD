@@ -33,7 +33,7 @@ cc_library(
         "cares/ares_options.c",
         "cares/ares_parse_a_reply.c",
         "cares/ares_parse_aaaa_reply.c",
-        "cares/ares_parse_mx_reply.c",
+        "cares/ares_parse_zx_reply.c",
         "cares/ares_parse_naptr_reply.c",
         "cares/ares_parse_ns_reply.c",
         "cares/ares_parse_ptr_reply.c",
