@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "key": {
+        "uuid": "efc0de9a_fb38c96a",
+        "filename": "src/core/lib/iomgr/tcp_client_posix.c",
+        "patchSetId": 1
+      },
+      "lineNbr": 305,
+      "author": {
+        "id": 5035
+      },
+      "writtenOn": "2017-09-27T02:15:59Z",
+      "side": 1,
+      "message": "Yuchen: could you confirm if this should always work?\n\nPresumably, you simply poll for writability in err \u003e\u003d 0 case, so that codepath should always work (even if the socket is fully connected after connect() returns. Is that assumption correct?",
+      "revId": "7baf83aecd66b958cb4244e9920ba148e9662a4e",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": false
+    }
+  ]
+}
