@@ -34,6 +34,17 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#############################################################
+#                NOTE TO FUCHSIA DEVELOPERS
+#
+# Do not use CMake within the Fuchsia project. This CMake file is
+# used only for the Cobalt stand-alone build, not for building
+# Cobalt's Fuchsia client, nor any other component of Fuchsia.
+#
+# See:
+# https://fuchsia.atlassian.net/projects/CB/issues/CB-61
+#############################################################
+
 # note(rudominer) This file is a hand-edited version of the automatically
 # generated file in the upstream repo. It is modified to work in the
 # Cobalt stand-alone build.
