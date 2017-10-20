@@ -12,12 +12,8 @@ config("grpc_config") {
     ".",
     "include/",
   ]
-  defines = [
-    "GRPC_USE_PROTO_LITE",
-  ]
+  defines = [ "GRPC_USE_PROTO_LITE" ]
 }
-
-
 
 source_set("gpr") {
   sources = [
@@ -123,15 +119,10 @@ source_set("gpr") {
     "src/core/lib/support/tmpfile_windows.c",
     "src/core/lib/support/wrap_memcpy.c",
   ]
-  deps = [
-  ]
+  deps = []
 
-  public_configs = [
-    ":grpc_config",
-  ]
+  public_configs = [ ":grpc_config" ]
 }
-
-
 
 source_set("grpc") {
   sources = [
@@ -644,15 +635,13 @@ source_set("grpc") {
     "src/core/tsi/transport_security_interface.h",
   ]
   deps = [
+    ":gpr",
     "//third_party/boringssl",
     "//third_party/cares",
     "//third_party/zlib",
-    ":gpr",
   ]
 
-  public_configs = [
-    ":grpc_config",
-  ]
+  public_configs = [ ":grpc_config" ]
 }
 
 source_set("nanopb") {
@@ -990,82 +979,70 @@ source_set("grpc++") {
     "src/cpp/util/time_cc.cc",
   ]
   deps = [
+    ":gpr",
+    ":grpc",
+    ":nanopb",
     "//third_party/boringssl",
     "//third_party/protobuf:protobuf_lite",
-    ":grpc",
-    ":gpr",
-    ":nanopb",
   ]
 
-  public_configs = [
-    ":grpc_config",
-  ]
-}
-
-# Only compile the plugin for the host architecture.
-if (current_toolchain == host_toolchain) {
-
-
-source_set("grpc_plugin_support") {
-  sources = [
-    "include/grpc++/impl/codegen/config_protobuf.h",
-    "src/compiler/config.h",
-    "src/compiler/cpp_generator.cc",
-    "src/compiler/cpp_generator.h",
-    "src/compiler/cpp_generator_helpers.h",
-    "src/compiler/csharp_generator.cc",
-    "src/compiler/csharp_generator.h",
-    "src/compiler/csharp_generator_helpers.h",
-    "src/compiler/generator_helpers.h",
-    "src/compiler/node_generator.cc",
-    "src/compiler/node_generator.h",
-    "src/compiler/node_generator_helpers.h",
-    "src/compiler/objective_c_generator.cc",
-    "src/compiler/objective_c_generator.h",
-    "src/compiler/objective_c_generator_helpers.h",
-    "src/compiler/php_generator.cc",
-    "src/compiler/php_generator.h",
-    "src/compiler/php_generator_helpers.h",
-    "src/compiler/protobuf_plugin.h",
-    "src/compiler/python_generator.cc",
-    "src/compiler/python_generator.h",
-    "src/compiler/python_generator_helpers.h",
-    "src/compiler/python_private_generator.h",
-    "src/compiler/ruby_generator.cc",
-    "src/compiler/ruby_generator.h",
-    "src/compiler/ruby_generator_helpers-inl.h",
-    "src/compiler/ruby_generator_map-inl.h",
-    "src/compiler/ruby_generator_string-inl.h",
-    "src/compiler/schema_interface.h",
-  ]
-  deps = [
-    "//third_party/protobuf:protoc_lib",
-  ]
-
-  public_configs = [
-    ":grpc_config",
-  ]
-}
-
-}
-# Only compile the plugin for the host architecture.
-if (current_toolchain == host_toolchain) {
-
-executable("grpc_cpp_plugin") {
-  sources = [
-    "src/compiler/cpp_plugin.cc",
-  ]
-  deps = [
-    "//third_party/protobuf:protoc_lib",
-    ":grpc_plugin_support",
-  ]
-
-  configs += [
-    "//third_party/protobuf:protobuf_config",
-  ]
   public_configs = [ ":grpc_config" ]
 }
 
+# Only compile the plugin for the host architecture.
+if (current_toolchain == host_toolchain) {
+  source_set("grpc_plugin_support") {
+    sources = [
+      "include/grpc++/impl/codegen/config_protobuf.h",
+      "src/compiler/config.h",
+      "src/compiler/cpp_generator.cc",
+      "src/compiler/cpp_generator.h",
+      "src/compiler/cpp_generator_helpers.h",
+      "src/compiler/csharp_generator.cc",
+      "src/compiler/csharp_generator.h",
+      "src/compiler/csharp_generator_helpers.h",
+      "src/compiler/generator_helpers.h",
+      "src/compiler/node_generator.cc",
+      "src/compiler/node_generator.h",
+      "src/compiler/node_generator_helpers.h",
+      "src/compiler/objective_c_generator.cc",
+      "src/compiler/objective_c_generator.h",
+      "src/compiler/objective_c_generator_helpers.h",
+      "src/compiler/php_generator.cc",
+      "src/compiler/php_generator.h",
+      "src/compiler/php_generator_helpers.h",
+      "src/compiler/protobuf_plugin.h",
+      "src/compiler/python_generator.cc",
+      "src/compiler/python_generator.h",
+      "src/compiler/python_generator_helpers.h",
+      "src/compiler/python_private_generator.h",
+      "src/compiler/ruby_generator.cc",
+      "src/compiler/ruby_generator.h",
+      "src/compiler/ruby_generator_helpers-inl.h",
+      "src/compiler/ruby_generator_map-inl.h",
+      "src/compiler/ruby_generator_string-inl.h",
+      "src/compiler/schema_interface.h",
+    ]
+    deps = [
+      "//third_party/protobuf:protoc_lib",
+    ]
+
+    public_configs = [ ":grpc_config" ]
+  }
 }
 
+# Only compile the plugin for the host architecture.
+if (current_toolchain == host_toolchain) {
+  executable("grpc_cpp_plugin") {
+    sources = [
+      "src/compiler/cpp_plugin.cc",
+    ]
+    deps = [
+      ":grpc_plugin_support",
+      "//third_party/protobuf:protoc_lib",
+    ]
 
+    configs += [ "//third_party/protobuf:protobuf_config" ]
+    public_configs = [ ":grpc_config" ]
+  }
+}
