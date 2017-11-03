@@ -12,6 +12,7 @@ config("grpc_config") {
     ".",
     "include/",
   ]
+  cflags_cc = [ "-Wno-unused-variable" ]
   defines = [ "GRPC_USE_PROTO_LITE" ]
 }
 
