@@ -993,6 +993,13 @@ source_set("grpc++") {
   public_configs = [ ":grpc_config" ]
 }
 
+shared_library("grpc_shared_library") {
+  deps = [
+    ":grpc++"
+  ]
+  configs -= [ "//build/config:symbol_visibility_hidden" ]
+}
+
 # Only compile the plugin for the host architecture.
 if (current_toolchain == host_toolchain) {
 
