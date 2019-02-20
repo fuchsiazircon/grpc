@@ -22,6 +22,30 @@
       "revId": "1bb54fa75038fd0b3f18b75af5d39394a2f19965",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
       "unresolved": true
+    },
+    {
+      "key": {
+        "uuid": "af576ce8_6731acd0",
+        "filename": "src/proto/grpc/reflection/v1alpha/BUILD.gn",
+        "patchSetId": 2
+      },
+      "lineNbr": 3,
+      "author": {
+        "id": 22024
+      },
+      "writtenOn": "2019-02-20T22:11:45Z",
+      "side": 1,
+      "message": "I initially had it in a separate build file, but I moved this target into the main BUILD.gn and deleted this file in patchset 3. gerrit just shows it here because it was present in patchset 2, but it\u0027s not going to be checked in.",
+      "parentUuid": "bad1af40_7edeb51f",
+      "range": {
+        "startLine": 3,
+        "startChar": 0,
+        "endLine": 3,
+        "endChar": 13
+      },
+      "revId": "1bb54fa75038fd0b3f18b75af5d39394a2f19965",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": false
     }
   ]
 }
