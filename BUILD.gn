@@ -7,12 +7,17 @@
 # file based on the template in templates/BUILD.gn.template. Then we
 # hand-edited the resulting file for Fuchsia.
 
+import("//third_party/protobuf/proto_library.gni")
+
 config("grpc_config") {
   include_dirs = [
     ".",
     "include/",
   ]
-  defines = [ "GRPC_USE_PROTO_LITE", "GPR_SUPPORT_CHANNELS_FROM_FD" ]
+  defines = [
+    "GRPC_USE_PROTO_LITE",
+    "GPR_SUPPORT_CHANNELS_FROM_FD",
+  ]
 }
 
 config("grpc_warnings") {
@@ -129,8 +134,6 @@ source_set("gpr") {
   public_configs = [ ":grpc_config" ]
 }
 
-
-
 source_set("grpc") {
   sources = [
     "include/grpc/byte_buffer.h",
@@ -194,9 +197,9 @@ source_set("grpc") {
     "src/core/ext/filters/client_channel/lb_policy/grpclb/grpclb_channel_secure.cc",
     "src/core/ext/filters/client_channel/lb_policy/grpclb/grpclb_client_stats.cc",
     "src/core/ext/filters/client_channel/lb_policy/grpclb/grpclb_client_stats.h",
+    "src/core/ext/filters/client_channel/lb_policy/grpclb/load_balancer_api.cc",
     "src/core/ext/filters/client_channel/lb_policy/grpclb/proto/grpc/lb/v1/load_balancer.pb.c",
     "src/core/ext/filters/client_channel/lb_policy/grpclb/proto/grpc/lb/v1/load_balancer.pb.h",
-    "src/core/ext/filters/client_channel/lb_policy/grpclb/load_balancer_api.cc",
     "src/core/ext/filters/client_channel/lb_policy/pick_first/pick_first.cc",
     "src/core/ext/filters/client_channel/lb_policy/round_robin/round_robin.cc",
     "src/core/ext/filters/client_channel/lb_policy/subchannel_list.cc",
@@ -648,7 +651,6 @@ source_set("nanopb") {
   ]
 }
 
-
 source_set("grpc++") {
   sources = [
     "include/grpc++/alarm.h",
@@ -961,9 +963,9 @@ source_set("grpc++") {
     "src/cpp/server/dynamic_thread_pool.h",
     "src/cpp/server/health/default_health_check_service.cc",
     "src/cpp/server/health/default_health_check_service.h",
-    "src/cpp/server/health/health_check_service.cc",
     "src/cpp/server/health/health.pb.c",
     "src/cpp/server/health/health.pb.h",
+    "src/cpp/server/health/health_check_service.cc",
     "src/cpp/server/health/health_check_service_server_builder_option.cc",
     "src/cpp/server/insecure_server_credentials.cc",
     "src/cpp/server/secure_server_credentials.cc",
@@ -993,10 +995,37 @@ source_set("grpc++") {
   public_configs = [ ":grpc_config" ]
 }
 
+proto_library("reflection_proto") {
+  sources = [
+    "src/proto/grpc/reflection/v1alpha/reflection.proto",
+  ]
+  generator_plugin_label = ":grpc_cpp_plugin"
+  generator_plugin_suffix = ".grpc.pb"
+  deps = [
+    ":grpc++",
+  ]
+  proto_out_dir = "src/proto/grpc/reflection/v1alpha"
+}
+
+source_set("grpc++_reflection") {
+  sources = [
+    "include/grpc++/ext/proto_server_reflection_plugin.h",
+    "src/cpp/ext/proto_server_reflection.cc",
+    "src/cpp/ext/proto_server_reflection.h",
+    "src/cpp/ext/proto_server_reflection_plugin.cc",
+  ]
+  deps = [
+    ":grpc++",
+    ":reflection_proto",
+    "//third_party/protobuf:protobuf_full",
+  ]
+  public_deps = [
+    ":grpc++",
+  ]
+}
+
 # Only compile the plugin for the host architecture.
 if (current_toolchain == host_toolchain) {
-
-
 source_set("grpc_plugin_support") {
   sources = [
     "include/grpc++/impl/codegen/config_protobuf.h",
@@ -1033,30 +1062,22 @@ source_set("grpc_plugin_support") {
     "//third_party/protobuf:protoc_lib",
   ]
 
-  public_configs = [
-    ":grpc_config",
-  ]
+  public_configs = [ ":grpc_config" ]
+}
 }
 
-}
 # Only compile the plugin for the host architecture.
 if (current_toolchain == host_toolchain) {
-
 executable("grpc_cpp_plugin") {
   sources = [
     "src/compiler/cpp_plugin.cc",
   ]
   deps = [
-    "//third_party/protobuf:protoc_lib",
     ":grpc_plugin_support",
+    "//third_party/protobuf:protoc_lib",
   ]
 
-  configs += [
-    "//third_party/protobuf:protobuf_config",
-  ]
+  configs += [ "//third_party/protobuf:protobuf_config" ]
   public_configs = [ ":grpc_config" ]
 }
-
 }
-
-
