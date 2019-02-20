@@ -1,0 +1,13 @@
+import("//third_party/protobuf/proto_library.gni")
+
+proto_library("reflection_proto") {
+  sources = [
+        "reflection.proto",
+  ]
+  generator_plugin_label = "../../../../..:grpc_cpp_plugin"
+  generator_plugin_suffix = ".grpc.pb"
+  deps = [
+  "../../../../..:grpc++"
+  ]
+  proto_out_dir = "src/proto/grpc/reflection/v1alpha"
+}
