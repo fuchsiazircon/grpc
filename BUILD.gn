@@ -21,7 +21,10 @@ config("grpc_config") {
 }
 
 config("grpc_warnings") {
-  cflags = [ "-Wno-unused-variable" ]
+  cflags = [
+    "-Wno-implicit-int-float-conversion",
+    "-Wno-unused-variable",
+  ]
 }
 
 source_set("gpr") {
@@ -636,6 +639,7 @@ source_set("grpc") {
     "//third_party/cares",
     "//third_party/zlib",
   ]
+  configs += [ ":grpc_warnings" ]
   public_configs = [ ":grpc_config" ]
 }
 
