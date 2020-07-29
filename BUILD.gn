@@ -635,7 +635,7 @@ source_set("grpc") {
   ]
   deps = [
     ":gpr",
-    "//third_party/boringssl",
+    "//zircon/third_party/boringssl",
     "//third_party/cares",
     "//third_party/zlib",
   ]
@@ -992,7 +992,7 @@ source_set("grpc++") {
     ":gpr",
     ":grpc",
     ":nanopb",
-    "//third_party/boringssl",
+    "//zircon/third_party/boringssl",
     "//third_party/protobuf:protobuf_lite",
   ]
   configs += [ ":grpc_warnings" ]
