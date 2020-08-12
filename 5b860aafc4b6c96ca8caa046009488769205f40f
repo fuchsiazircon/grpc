@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "key": {
+        "uuid": "70c0d6ce_aad4489a",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 1
+      },
+      "lineNbr": 12,
+      "author": {
+        "id": 5235
+      },
+      "writtenOn": "2020-08-12T19:08:20Z",
+      "side": 1,
+      "message": "Add Bug: # for the next clang roll tracker.",
+      "revId": "5b860aafc4b6c96ca8caa046009488769205f40f",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    }
+  ]
+}
