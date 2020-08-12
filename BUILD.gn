@@ -24,6 +24,7 @@ config("grpc_warnings") {
   cflags = [
     "-Wno-implicit-int-float-conversion",
     "-Wno-unused-variable",
+    "-Wno-string-concatenation",
   ]
 }
 
