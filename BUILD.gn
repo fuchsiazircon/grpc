@@ -25,6 +25,7 @@ config("grpc_warnings") {
     "-Wno-implicit-int-float-conversion",
     "-Wno-unused-variable",
     "-Wno-string-concatenation",
+    "-Wno-conversion",
   ]
 }
 
