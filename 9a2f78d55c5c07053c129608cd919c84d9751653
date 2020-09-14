@@ -16,6 +16,24 @@
       "revId": "9a2f78d55c5c07053c129608cd919c84d9751653",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
       "unresolved": true
+    },
+    {
+      "key": {
+        "uuid": "afdda6aa_59a5c6a3",
+        "filename": "BUILD.gn",
+        "patchSetId": 1
+      },
+      "lineNbr": 1071,
+      "author": {
+        "id": 24521
+      },
+      "writtenOn": "2020-09-14T16:40:59Z",
+      "side": 1,
+      "message": "/shrug",
+      "parentUuid": "f1158337_52246fc5",
+      "revId": "9a2f78d55c5c07053c129608cd919c84d9751653",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": false
     }
   ]
 }
