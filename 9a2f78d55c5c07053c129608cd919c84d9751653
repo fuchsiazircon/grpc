@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "key": {
+        "uuid": "f1158337_52246fc5",
+        "filename": "BUILD.gn",
+        "patchSetId": 1
+      },
+      "lineNbr": 1071,
+      "author": {
+        "id": 37018
+      },
+      "writtenOn": "2020-09-14T06:19:24Z",
+      "side": 1,
+      "message": "surprising to see this was not used here :)",
+      "revId": "9a2f78d55c5c07053c129608cd919c84d9751653",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    }
+  ]
+}
