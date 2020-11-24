@@ -30,35 +30,34 @@
 
 struct gpr_gcc_thread_local {
   intptr_t value;
-  bool* inited;
+  bool inited;
 };
 
 #define GPR_TLS_DECL(name)           \
-  static bool name##_inited = false; \
-  static __thread struct gpr_gcc_thread_local name = {0, &(name##_inited)}
+  static __thread struct gpr_gcc_thread_local name = {0, false}
 
 #define gpr_tls_init(tls)                  \
   do {                                     \
-    GPR_ASSERT(*((tls)->inited) == false); \
-    *((tls)->inited) = true;               \
+    GPR_ASSERT(((tls)->inited) == false); \
+    ((tls)->inited) = true;               \
   } while (0)
 
 /** It is allowed to call gpr_tls_init after gpr_tls_destroy is called. */
 #define gpr_tls_destroy(tls)      \
   do {                            \
-    GPR_ASSERT(*((tls)->inited)); \
-    *((tls)->inited) = false;     \
+    GPR_ASSERT(((tls)->inited)); \
+    ((tls)->inited) = false;     \
   } while (0)
 
 #define gpr_tls_set(tls, new_value) \
   do {                              \
-    GPR_ASSERT(*((tls)->inited));   \
+    GPR_ASSERT(((tls)->inited));   \
     (tls)->value = (new_value);     \
   } while (0)
 
 #define gpr_tls_get(tls)          \
   ({                              \
-    GPR_ASSERT(*((tls)->inited)); \
+    GPR_ASSERT(((tls)->inited)); \
     (tls)->value;                 \
   })
 
