@@ -17,6 +17,7 @@ config("grpc_config") {
   defines = [
     "GRPC_USE_PROTO_LITE",
     "GPR_SUPPORT_CHANNELS_FROM_FD",
+    "_LIBCPP_DISABLE_DEPRECATION_WARNINGS",
   ]
 }
 
