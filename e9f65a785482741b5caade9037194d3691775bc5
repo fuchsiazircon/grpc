@@ -18,6 +18,23 @@
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "b87e8657_2859a4fc",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 5235
+      },
+      "writtenOn": "2021-06-15T22:42:57Z",
+      "side": 1,
+      "message": "Actually, sorry, let\u0027s not do this like this.\nWe should add a config in //build/config and then cases like this should refer to the config rather than setting defines directly.  (The config can also have a visibility list.)",
+      "revId": "e9f65a785482741b5caade9037194d3691775bc5",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "013b6bb6_f39c4b60",
