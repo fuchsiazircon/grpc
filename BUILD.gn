@@ -140,7 +140,12 @@ source_set("gpr") {
   ]
 
   configs += [ ":grpc_warnings" ]
-  public_configs = [ ":grpc_config" ]
+  public_configs = [
+    ":grpc_config",
+
+    # TODO(fxbug.dev/78646) Remove this config after std::iterator usages are cleaned up.
+    "//build/config:suppress_iterator_warnings",
+  ]
 }
 
 source_set("grpc") {
@@ -646,7 +651,12 @@ source_set("grpc") {
     "//third_party/zlib",
   ]
   configs += [ ":grpc_warnings" ]
-  public_configs = [ ":grpc_config" ]
+  public_configs = [
+    ":grpc_config",
+
+    # TODO(fxbug.dev/78646) Remove this config after std::iterator usages are cleaned up.
+    "//build/config:suppress_iterator_warnings",
+  ]
 }
 
 source_set("nanopb") {
@@ -1002,7 +1012,12 @@ source_set("grpc++") {
     "//third_party/protobuf:protobuf_lite",
   ]
   configs += [ ":grpc_warnings" ]
-  public_configs = [ ":grpc_config" ]
+  public_configs = [
+    ":grpc_config",
+
+    # TODO(fxbug.dev/78646) Remove this config after std::iterator usages are cleaned up.
+    "//build/config:suppress_iterator_warnings",
+  ]
 }
 
 proto_library("reflection_proto") {
@@ -1065,7 +1080,12 @@ if (current_toolchain == host_toolchain) {
     deps = [ "//third_party/protobuf:protoc_lib" ]
 
     configs += [ ":grpc_warnings" ]
-    public_configs = [ ":grpc_config" ]
+    public_configs = [
+      ":grpc_config",
+
+      # TODO(fxbug.dev/78646) Remove this config after std::iterator usages are cleaned up.
+      "//build/config:suppress_iterator_warnings",
+    ]
   }
 }
 
@@ -1080,6 +1100,11 @@ if (current_toolchain == host_toolchain) {
 
     configs += [ ":grpc_warnings" ]
     configs += [ "//third_party/protobuf:protobuf_config" ]
-    public_configs = [ ":grpc_config" ]
+    public_configs = [
+      ":grpc_config",
+
+      # TODO(fxbug.dev/78646) Remove this config after std::iterator usages are cleaned up.
+      "//build/config:suppress_iterator_warnings",
+    ]
   }
 }
