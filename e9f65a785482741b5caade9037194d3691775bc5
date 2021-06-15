@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "1adc3e52_71df8426",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 2
+      },
+      "lineNbr": 7,
+      "author": {
+        "id": 5235
+      },
+      "writtenOn": "2021-06-15T22:41:57Z",
+      "side": 1,
+      "message": "This should just use `[build]`.",
+      "revId": "e9f65a785482741b5caade9037194d3691775bc5",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "013b6bb6_f39c4b60",
+        "filename": "BUILD.gn",
+        "patchSetId": 2
+      },
+      "lineNbr": 20,
+      "author": {
+        "id": 5235
+      },
+      "writtenOn": "2021-06-15T22:41:57Z",
+      "side": 1,
+      "message": "The preferred syntax is `TODO(fxbug.dev/78646): ...`.\n\nThis file needs `gn format`.",
+      "revId": "e9f65a785482741b5caade9037194d3691775bc5",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
