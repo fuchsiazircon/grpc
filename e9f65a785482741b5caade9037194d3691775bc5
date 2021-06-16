@@ -35,6 +35,24 @@
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "59fc3fb7_5657192e",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 12756
+      },
+      "writtenOn": "2021-06-16T22:35:31Z",
+      "side": 1,
+      "message": "I added config in https://fuchsia-review.googlesource.com/c/fuchsia/+/543970",
+      "parentUuid": "b87e8657_2859a4fc",
+      "revId": "e9f65a785482741b5caade9037194d3691775bc5",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "013b6bb6_f39c4b60",
@@ -48,6 +66,24 @@
       "writtenOn": "2021-06-15T22:41:57Z",
       "side": 1,
       "message": "The preferred syntax is `TODO(fxbug.dev/78646): ...`.\n\nThis file needs `gn format`.",
+      "revId": "e9f65a785482741b5caade9037194d3691775bc5",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "4cc93d69_331dbf0b",
+        "filename": "BUILD.gn",
+        "patchSetId": 2
+      },
+      "lineNbr": 20,
+      "author": {
+        "id": 12756
+      },
+      "writtenOn": "2021-06-16T22:35:31Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "013b6bb6_f39c4b60",
       "revId": "e9f65a785482741b5caade9037194d3691775bc5",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
