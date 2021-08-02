@@ -18,6 +18,10 @@ config("grpc_config") {
     "GRPC_USE_PROTO_LITE",
     "GPR_SUPPORT_CHANNELS_FROM_FD",
   ]
+
+  # TODO(https://fxbug.dev/68325): Remove this when grpc is updated past
+  # https://github.com/grpc/grpc/commit/de76cf8.
+  cflags = [ "-Wno-deprecated-declarations" ]
 }
 
 config("grpc_warnings") {
