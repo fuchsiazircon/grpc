@@ -18,6 +18,7 @@
 
 #include <atomic>
 
+#include "absl/strings/str_cat.h"
 #include "src/core/lib/gpr/useful.h"
 #include "src/core/lib/gprpp/mpscq.h"
 #include "src/core/lib/promise/exec_ctx_wakeup_scheduler.h"

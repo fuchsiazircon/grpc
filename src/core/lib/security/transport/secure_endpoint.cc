@@ -27,6 +27,7 @@
 #include <grpc/support/alloc.h>
 #include <grpc/support/log.h>
 #include <grpc/support/sync.h>
+#include "absl/strings/str_cat.h"
 
 #include "src/core/lib/debug/trace.h"
 #include "src/core/lib/gpr/string.h"

@@ -18,6 +18,7 @@
 
 #include <grpc/grpc.h>
 
+#include "absl/strings/str_cat.h"
 #include "src/core/lib/gpr/useful.h"
 #include "src/core/lib/iomgr/exec_ctx.h"
 #include "src/core/lib/resource_quota/resource_quota.h"

@@ -17,6 +17,7 @@
 #include <grpc/support/port_platform.h>
 
 #include "src/core/lib/service_config/service_config_parser.h"
+#include "absl/strings/str_cat.h"
 
 #include <grpc/support/log.h>
 
