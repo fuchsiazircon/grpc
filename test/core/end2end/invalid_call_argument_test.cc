@@ -22,15 +22,17 @@
 #include <string.h>
 
 #include <grpc/grpc.h>
+#include <grpc/grpc_security.h>
 #include <grpc/support/alloc.h>
-#include <grpc/support/host_port.h>
 #include <grpc/support/log.h>
 
+#include "src/core/lib/gprpp/host_port.h"
+#include "src/core/lib/gprpp/memory.h"
 #include "test/core/end2end/cq_verifier.h"
 #include "test/core/util/port.h"
 #include "test/core/util/test_config.h"
 
-static void* tag(intptr_t i) { return (void*)i; }
+static void* tag(intptr_t t) { return reinterpret_cast<void*>(t); }
 
 struct test_state {
   int is_client;
@@ -54,7 +56,6 @@ static struct test_state g_state;
 
 static void prepare_test(int is_client) {
   int port = grpc_pick_unused_port_or_die();
-  char* server_hostport;
   grpc_op* op;
   g_state.is_client = is_client;
   grpc_metadata_array_init(&g_state.initial_metadata_recv);
@@ -67,8 +68,9 @@ static void prepare_test(int is_client) {
 
   if (is_client) {
     /* create a call, channel to a non existant server */
-    g_state.chan =
-        grpc_insecure_channel_create("nonexistant:54321", nullptr, nullptr);
+    grpc_channel_credentials* creds = grpc_insecure_credentials_create();
+    g_state.chan = grpc_channel_create("nonexistant:54321", creds, nullptr);
+    grpc_channel_credentials_release(creds);
     grpc_slice host = grpc_slice_from_static_string("nonexistant");
     g_state.call = grpc_channel_create_call(
         g_state.chan, nullptr, GRPC_PROPAGATE_DEFAULTS, g_state.cq,
@@ -77,14 +79,17 @@ static void prepare_test(int is_client) {
   } else {
     g_state.server = grpc_server_create(nullptr, nullptr);
     grpc_server_register_completion_queue(g_state.server, g_state.cq, nullptr);
-    gpr_join_host_port(&server_hostport, "0.0.0.0", port);
-    grpc_server_add_insecure_http2_port(g_state.server, server_hostport);
+    std::string server_hostport = grpc_core::JoinHostPort("0.0.0.0", port);
+    grpc_server_credentials* server_creds =
+        grpc_insecure_server_credentials_create();
+    grpc_server_add_http2_port(g_state.server, server_hostport.c_str(),
+                               server_creds);
+    grpc_server_credentials_release(server_creds);
     grpc_server_start(g_state.server);
-    gpr_free(server_hostport);
-    gpr_join_host_port(&server_hostport, "localhost", port);
-    g_state.chan =
-        grpc_insecure_channel_create(server_hostport, nullptr, nullptr);
-    gpr_free(server_hostport);
+    server_hostport = grpc_core::JoinHostPort("localhost", port);
+    grpc_channel_credentials* creds = grpc_insecure_credentials_create();
+    g_state.chan = grpc_channel_create(server_hostport.c_str(), creds, nullptr);
+    grpc_channel_credentials_release(creds);
     grpc_slice host = grpc_slice_from_static_string("bar");
     g_state.call = grpc_channel_create_call(
         g_state.chan, nullptr, GRPC_PROPAGATE_DEFAULTS, g_state.cq,
@@ -113,7 +118,6 @@ static void prepare_test(int is_client) {
 }
 
 static void cleanup_test() {
-  grpc_completion_queue* shutdown_cq;
   grpc_call_unref(g_state.call);
   cq_verifier_destroy(g_state.cqv);
   grpc_channel_destroy(g_state.chan);
@@ -122,14 +126,13 @@ static void cleanup_test() {
   grpc_metadata_array_destroy(&g_state.trailing_metadata_recv);
 
   if (!g_state.is_client) {
-    shutdown_cq = grpc_completion_queue_create_for_pluck(nullptr);
     grpc_call_unref(g_state.server_call);
-    grpc_server_shutdown_and_notify(g_state.server, shutdown_cq, tag(1000));
-    GPR_ASSERT(grpc_completion_queue_pluck(shutdown_cq, tag(1000),
-                                           grpc_timeout_seconds_to_deadline(5),
-                                           nullptr)
-                   .type == GRPC_OP_COMPLETE);
-    grpc_completion_queue_destroy(shutdown_cq);
+    grpc_server_shutdown_and_notify(g_state.server, g_state.cq, tag(1000));
+    grpc_event ev;
+    do {
+      ev = grpc_completion_queue_next(
+          g_state.cq, grpc_timeout_seconds_to_deadline(5), nullptr);
+    } while (ev.type != GRPC_OP_COMPLETE || ev.tag != tag(1000));
     grpc_server_destroy(g_state.server);
     grpc_call_details_destroy(&g_state.call_details);
     grpc_metadata_array_destroy(&g_state.server_initial_metadata_recv);
@@ -137,8 +140,8 @@ static void cleanup_test() {
   grpc_completion_queue_shutdown(g_state.cq);
   while (grpc_completion_queue_next(g_state.cq,
                                     gpr_inf_future(GPR_CLOCK_REALTIME), nullptr)
-             .type != GRPC_QUEUE_SHUTDOWN)
-    ;
+             .type != GRPC_QUEUE_SHUTDOWN) {
+  }
   grpc_completion_queue_destroy(g_state.cq);
 }
 
@@ -209,7 +212,7 @@ static void test_too_many_metadata() {
 
   op = g_state.ops;
   op->op = GRPC_OP_SEND_INITIAL_METADATA;
-  op->data.send_initial_metadata.count = (size_t)INT_MAX + 1;
+  op->data.send_initial_metadata.count = static_cast<size_t>(INT_MAX) + 1;
   op->flags = 0;
   op->reserved = nullptr;
   op++;
@@ -499,7 +502,7 @@ static void test_too_many_trailing_metadata() {
   op = g_state.ops;
   op->op = GRPC_OP_SEND_STATUS_FROM_SERVER;
   op->data.send_status_from_server.trailing_metadata_count =
-      (size_t)INT_MAX + 1;
+      static_cast<size_t>(INT_MAX) + 1;
   op->data.send_status_from_server.status = GRPC_STATUS_UNIMPLEMENTED;
   grpc_slice status_details = grpc_slice_from_static_string("xyz");
   op->data.send_status_from_server.status_details = &status_details;
@@ -608,8 +611,33 @@ static void test_invalid_initial_metadata_reserved_key() {
   cleanup_test();
 }
 
+static void test_multiple_ops_in_a_single_batch() {
+  gpr_log(GPR_INFO, "test_multiple_ops_in_a_single_batch");
+
+  grpc_op* op;
+  prepare_test(1);
+
+  for (auto which :
+       {GRPC_OP_SEND_INITIAL_METADATA, GRPC_OP_RECV_INITIAL_METADATA,
+        GRPC_OP_SEND_MESSAGE, GRPC_OP_RECV_MESSAGE,
+        GRPC_OP_RECV_STATUS_ON_CLIENT, GRPC_OP_RECV_CLOSE_ON_SERVER,
+        GRPC_OP_SEND_STATUS_FROM_SERVER, GRPC_OP_RECV_CLOSE_ON_SERVER}) {
+    op = g_state.ops;
+    op->op = which;
+    op++;
+    op->op = which;
+    op++;
+    GPR_ASSERT(GRPC_CALL_ERROR_TOO_MANY_OPERATIONS ==
+               grpc_call_start_batch(g_state.call, g_state.ops,
+                                     (size_t)(op - g_state.ops), tag(1),
+                                     nullptr));
+  }
+
+  cleanup_test();
+}
+
 int main(int argc, char** argv) {
-  grpc_test_init(argc, argv);
+  grpc::testing::TestEnvironment env(&argc, argv);
   grpc_init();
   test_invalid_initial_metadata_reserved_key();
   test_non_null_reserved_on_start_batch();
@@ -631,6 +659,7 @@ int main(int argc, char** argv) {
   test_send_server_status_twice();
   test_recv_close_on_server_with_invalid_flags();
   test_recv_close_on_server_twice();
+  test_multiple_ops_in_a_single_batch();
   grpc_shutdown();
 
   return 0;
