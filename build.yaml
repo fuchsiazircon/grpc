@@ -1,3 +1,4 @@
+<<<<<<< HEAD   (1d06f9 Avoid deprecated method)
 '#1': This file describes the list of targets and dependencies.
 '#2': It is used among other things to generate all of our project files.
 '#3': Please refer to the templates directory for more information.
@@ -5024,3 +5025,5 @@ ruby_gem:
   - ares
   - boringssl
   - z
+=======
+>>>>>>> BRANCH (4c51ab Bump version to 1.48.0-pre1 (on v1.48.x branch) (#30194))
