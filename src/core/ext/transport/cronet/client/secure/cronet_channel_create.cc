@@ -16,18 +16,23 @@
  *
  */
 
-#include <grpc/impl/codegen/port_platform.h>
+#include <grpc/support/port_platform.h>
 
-#include <stdio.h>
-#include <string.h>
+#include "src/core/ext/transport/cronet/client/secure/cronet_channel_create.h"
 
-#include <grpc/grpc_cronet.h>
+#include "absl/status/statusor.h"
 
-#include <grpc/support/alloc.h>
 #include <grpc/support/log.h>
 
 #include "src/core/ext/transport/cronet/transport/cronet_transport.h"
+#include "src/core/lib/channel/channel_args.h"
+#include "src/core/lib/channel/channel_args_preconditioning.h"
+#include "src/core/lib/config/core_configuration.h"
+#include "src/core/lib/gprpp/ref_counted_ptr.h"
+#include "src/core/lib/iomgr/exec_ctx.h"
 #include "src/core/lib/surface/channel.h"
+#include "src/core/lib/surface/channel_stack_type.h"
+#include "src/core/lib/transport/transport_fwd.h"
 #include "src/core/lib/transport/transport_impl.h"
 
 // Cronet transport object
@@ -46,10 +51,20 @@ GRPCAPI grpc_channel* grpc_cronet_secure_channel_create(
           "grpc_create_cronet_transport: stream_engine = %p, target=%s", engine,
           target);
 
+  // Disable client authority filter when using Cronet
+  args = grpc_core::CoreConfiguration::Get()
+             .channel_args_preconditioning()
+             .PreconditionChannelArgs(args)
+             .Set(GRPC_ARG_DISABLE_CLIENT_AUTHORITY_FILTER, 1)
+             .ToC();
+
   grpc_transport* ct =
       grpc_create_cronet_transport(engine, target, args, reserved);
 
-  grpc_exec_ctx exec_ctx = GRPC_EXEC_CTX_INIT;
-  return grpc_channel_create(&exec_ctx, target, args,
-                             GRPC_CLIENT_DIRECT_CHANNEL, ct);
+  grpc_core::ExecCtx exec_ctx;
+  auto channel =
+      grpc_core::Channel::Create(target, grpc_core::ChannelArgs::FromC(args),
+                                 GRPC_CLIENT_DIRECT_CHANNEL, ct);
+  grpc_channel_args_destroy(args);
+  return channel.ok() ? channel->release()->c_ptr() : nullptr;
 }
