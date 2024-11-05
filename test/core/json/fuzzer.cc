@@ -24,24 +24,20 @@
 #include <grpc/support/log.h>
 
 #include "src/core/lib/json/json.h"
-#include "test/core/util/memory_counters.h"
 
 bool squelch = true;
 bool leak_check = true;
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
-  char* s;
-  struct grpc_memory_counters counters;
-  grpc_memory_counters_init();
-  s = static_cast<char*>(gpr_malloc(size));
-  memcpy(s, data, size);
-  grpc_json* x;
-  if ((x = grpc_json_parse_string_with_len(s, size))) {
-    grpc_json_destroy(x);
+  grpc_error_handle error = GRPC_ERROR_NONE;
+  auto json = grpc_core::Json::Parse(
+      absl::string_view(reinterpret_cast<const char*>(data), size), &error);
+  if (GRPC_ERROR_IS_NONE(error)) {
+    auto text2 = json.Dump();
+    auto json2 = grpc_core::Json::Parse(text2, &error);
+    GPR_ASSERT(GRPC_ERROR_IS_NONE(error));
+    GPR_ASSERT(json == json2);
   }
-  gpr_free(s);
-  counters = grpc_memory_counters_snapshot();
-  grpc_memory_counters_destroy();
-  GPR_ASSERT(counters.total_size_relative == 0);
+  GRPC_ERROR_UNREF(error);
   return 0;
 }
