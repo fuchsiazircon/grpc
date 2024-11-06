@@ -19,60 +19,79 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "absl/flags/flag.h"
+#include "absl/flags/parse.h"
+#include "absl/strings/str_cat.h"
+
 #include <grpc/support/alloc.h>
-#include <grpc/support/host_port.h>
+#include <grpc/support/log.h>
 #include <grpc/support/string_util.h>
-#include <grpc/support/subprocess.h>
-#include "src/core/lib/support/string.h"
+
+#include "src/core/lib/gpr/string.h"
+#include "src/core/lib/gprpp/host_port.h"
 #include "test/core/util/port.h"
+#include "test/core/util/subprocess.h"
+
+ABSL_FLAG(int, warmup, 100, "Warmup iterations");
+ABSL_FLAG(int, benchmark, 1000, "Benchmark iterations");
+ABSL_FLAG(bool, minstack, false, "Use minimal stack");
+
+class Subprocess {
+ public:
+  explicit Subprocess(std::vector<std::string> args) {
+    std::vector<const char*> args_c;
+    args_c.reserve(args.size());
+    for (const auto& arg : args) {
+      args_c.push_back(arg.c_str());
+    }
+    process_ = gpr_subprocess_create(args_c.size(), args_c.data());
+  }
+
+  int Join() { return gpr_subprocess_join(process_); }
+  void Interrupt() { gpr_subprocess_interrupt(process_); }
+
+  ~Subprocess() { gpr_subprocess_destroy(process_); }
+
+ private:
+  gpr_subprocess* process_;
+};
 
 int main(int argc, char** argv) {
+  absl::ParseCommandLine(argc, argv);
+
   char* me = argv[0];
   char* lslash = strrchr(me, '/');
   char root[1024];
   int port = grpc_pick_unused_port_or_die();
-  char* args[10];
+  std::vector<const char*> args;
   int status;
-  gpr_subprocess *svr, *cli;
   /* figure out where we are */
   if (lslash) {
-    memcpy(root, me, (size_t)(lslash - me));
+    memcpy(root, me, static_cast<size_t>(lslash - me));
     root[lslash - me] = 0;
   } else {
     strcpy(root, ".");
   }
   /* start the server */
-  gpr_asprintf(&args[0], "%s/memory_profile_server%s", root,
-               gpr_subprocess_binary_extension());
-  args[1] = const_cast<char*>("--bind");
-  gpr_join_host_port(&args[2], "::", port);
-  args[3] = const_cast<char*>("--no-secure");
-  svr = gpr_subprocess_create(4, (const char**)args);
-  gpr_free(args[0]);
-  gpr_free(args[2]);
+  Subprocess svr({absl::StrCat(root, "/memory_usage_server",
+                               gpr_subprocess_binary_extension()),
+                  "--bind", grpc_core::JoinHostPort("::", port), "--nosecure",
+                  absl::StrCat("--minstack=", absl::GetFlag(FLAGS_minstack))});
 
   /* start the client */
-  gpr_asprintf(&args[0], "%s/memory_profile_client%s", root,
-               gpr_subprocess_binary_extension());
-  args[1] = const_cast<char*>("--target");
-  gpr_join_host_port(&args[2], "127.0.0.1", port);
-  args[3] = const_cast<char*>("--warmup=1000");
-  args[4] = const_cast<char*>("--benchmark=9000");
-  cli = gpr_subprocess_create(5, (const char**)args);
-  gpr_free(args[0]);
-  gpr_free(args[2]);
+  Subprocess cli({absl::StrCat(root, "/memory_usage_client",
+                               gpr_subprocess_binary_extension()),
+                  "--target", grpc_core::JoinHostPort("127.0.0.1", port),
+                  absl::StrCat("--warmup=", absl::GetFlag(FLAGS_warmup)),
+                  absl::StrCat("--benchmark=", absl::GetFlag(FLAGS_benchmark)),
+                  absl::StrCat("--minstack=", absl::GetFlag(FLAGS_minstack))});
 
   /* wait for completion */
-  printf("waiting for client\n");
-  if ((status = gpr_subprocess_join(cli))) {
-    gpr_subprocess_destroy(cli);
-    gpr_subprocess_destroy(svr);
-    return status;
+  if ((status = cli.Join()) != 0) {
+    printf("client failed with: %d", status);
+    return 1;
   }
-  gpr_subprocess_destroy(cli);
 
-  gpr_subprocess_interrupt(svr);
-  status = gpr_subprocess_join(svr);
-  gpr_subprocess_destroy(svr);
-  return status;
+  svr.Interrupt();
+  return svr.Join() == 0 ? 0 : 2;
 }
