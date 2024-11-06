@@ -1,3 +1,4 @@
+<<<<<<< HEAD   (1d06f9 Avoid deprecated method)
 <!-- This file is generated -->
 <Project>
   <PropertyGroup>
@@ -5,3 +6,5 @@
     <GoogleProtobufVersion>3.3.0</GoogleProtobufVersion>
   </PropertyGroup>
 </Project>
+=======
+>>>>>>> BRANCH (4c51ab Bump version to 1.48.0-pre1 (on v1.48.x branch) (#30194))
