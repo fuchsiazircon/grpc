@@ -14,6 +14,7 @@
 """Tests of standard AuthMetadataPlugins."""
 
 import collections
+import logging
 import threading
 import unittest
 
@@ -77,4 +78,5 @@ class AccessTokenAuthMetadataPluginTest(unittest.TestCase):
 
 
 if __name__ == '__main__':
+    logging.basicConfig()
     unittest.main(verbosity=2)
