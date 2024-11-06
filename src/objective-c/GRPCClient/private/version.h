@@ -1,3 +1,4 @@
+<<<<<<< HEAD   (1d06f9 Avoid deprecated method)
 /*
  *
  * Copyright 2015 gRPC authors.
@@ -24,3 +25,5 @@
 
 
 #define GRPC_OBJC_VERSION_STRING @"1.8.5"
+=======
+>>>>>>> BRANCH (4c51ab Bump version to 1.48.0-pre1 (on v1.48.x branch) (#30194))
