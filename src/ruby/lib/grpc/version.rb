@@ -14,5 +14,9 @@
 
 # GRPC contains the General RPC module.
 module GRPC
+<<<<<<< HEAD   (1d06f9 Avoid deprecated method)
   VERSION = '1.8.5'
+=======
+  VERSION = '1.48.0.pre1'
+>>>>>>> BRANCH (4c51ab Bump version to 1.48.0-pre1 (on v1.48.x branch) (#30194))
 end
