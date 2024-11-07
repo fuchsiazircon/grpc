@@ -16,26 +16,34 @@
  *
  */
 
-#include <grpc/grpc.h>
-#include <grpc/grpc_security.h>
-
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+#include <string>
+
+#include "absl/flags/flag.h"
+#include "absl/flags/parse.h"
+
+#include <grpc/grpc.h>
+#include <grpc/grpc_security.h>
+
+#include "test/core/memory_usage/memstats.h"
 #ifndef _WIN32
 /* This is for _exit() below, which is temporary. */
 #include <unistd.h>
 #endif
 
 #include <grpc/support/alloc.h>
-#include <grpc/support/cmdline.h>
-#include <grpc/support/host_port.h>
 #include <grpc/support/log.h>
 #include <grpc/support/time.h>
+
+#include "src/core/lib/channel/channel_args.h"
+#include "src/core/lib/gprpp/host_port.h"
 #include "test/core/end2end/data/ssl_test_data.h"
-#include "test/core/util/memory_counters.h"
+#include "test/core/memory_usage/memstats.h"
 #include "test/core/util/port.h"
 #include "test/core/util/test_config.h"
 
@@ -49,7 +57,7 @@ static grpc_byte_buffer* payload_buffer = nullptr;
 static grpc_byte_buffer* terminal_buffer = nullptr;
 static int was_cancelled = 2;
 
-static void* tag(intptr_t t) { return (void*)t; }
+static void* tag(intptr_t t) { return reinterpret_cast<void*>(t); }
 
 typedef enum {
   FLING_SERVER_NEW_REQUEST = 1,
@@ -68,11 +76,11 @@ typedef struct {
   grpc_metadata_array initial_metadata_send;
 } fling_call;
 
-// hold up to 10000 calls and 6 snaphost calls
-static fling_call calls[100006];
+// hold up to 100000 calls and 6 snaphost calls
+static fling_call calls[1000006];
 
 static void request_call_unary(int call_idx) {
-  if (call_idx == (int)(sizeof(calls) / sizeof(fling_call))) {
+  if (call_idx == static_cast<int>(sizeof(calls) / sizeof(fling_call))) {
     gpr_log(GPR_INFO, "Used all call slots (10000) on server. Server exit.");
     _exit(0);
   }
@@ -83,7 +91,8 @@ static void request_call_unary(int call_idx) {
 }
 
 static void send_initial_metadata_unary(void* tag) {
-  grpc_metadata_array_init(&(*(fling_call*)tag).initial_metadata_send);
+  grpc_metadata_array_init(
+      &(*static_cast<fling_call*>(tag)).initial_metadata_send);
   metadata_ops[0].op = GRPC_OP_SEND_INITIAL_METADATA;
   metadata_ops[0].data.send_initial_metadata.count = 0;
 
@@ -104,13 +113,14 @@ static void send_status(void* tag) {
                                                    nullptr));
 }
 
-static void send_snapshot(void* tag, struct grpc_memory_counters* snapshot) {
+static void send_snapshot(void* tag, MemStats* snapshot) {
   grpc_op* op;
 
   grpc_slice snapshot_slice =
       grpc_slice_new(snapshot, sizeof(*snapshot), gpr_free);
   payload_buffer = grpc_raw_byte_buffer_create(&snapshot_slice, 1);
-  grpc_metadata_array_init(&(*(fling_call*)tag).initial_metadata_send);
+  grpc_metadata_array_init(
+      &(*static_cast<fling_call*>(tag)).initial_metadata_send);
 
   op = snapshot_ops;
   op->op = GRPC_OP_SEND_INITIAL_METADATA;
@@ -141,75 +151,73 @@ static void send_snapshot(void* tag, struct grpc_memory_counters* snapshot) {
 }
 /* We have some sort of deadlock, so let's not exit gracefully for now.
    When that is resolved, please remove the #include <unistd.h> above. */
-static void sigint_handler(int x) { _exit(0); }
+static void sigint_handler(int /*x*/) { _exit(0); }
+
+ABSL_FLAG(std::string, bind, "", "Bind host:port");
+ABSL_FLAG(bool, secure, false, "Use security");
+ABSL_FLAG(bool, minstack, false, "Use minimal stack");
 
 int main(int argc, char** argv) {
-  grpc_memory_counters_init();
+  absl::ParseCommandLine(argc, argv);
+
   grpc_event ev;
-  char* addr_buf = nullptr;
-  gpr_cmdline* cl;
   grpc_completion_queue* shutdown_cq;
   int shutdown_started = 0;
   int shutdown_finished = 0;
-
-  int secure = 0;
-  const char* addr = nullptr;
 
   char* fake_argv[1];
 
   GPR_ASSERT(argc >= 1);
   fake_argv[0] = argv[0];
-  grpc_test_init(1, fake_argv);
+  grpc::testing::TestEnvironment env(&argc, argv);
 
   grpc_init();
-  srand((unsigned)clock());
+  srand(static_cast<unsigned>(clock()));
 
-  cl = gpr_cmdline_create("fling server");
-  gpr_cmdline_add_string(cl, "bind", "Bind host:port", &addr);
-  gpr_cmdline_add_flag(cl, "secure", "Run with security?", &secure);
-  gpr_cmdline_parse(cl, argc, argv);
-  gpr_cmdline_destroy(cl);
-
-  if (addr == nullptr) {
-    gpr_join_host_port(&addr_buf, "::", grpc_pick_unused_port_or_die());
-    addr = addr_buf;
+  std::string addr = absl::GetFlag(FLAGS_bind);
+  if (addr.empty()) {
+    addr = grpc_core::JoinHostPort("::", grpc_pick_unused_port_or_die());
   }
-  gpr_log(GPR_INFO, "creating server on: %s", addr);
+  gpr_log(GPR_INFO, "creating server on: %s", addr.c_str());
 
   cq = grpc_completion_queue_create_for_next(nullptr);
 
-  struct grpc_memory_counters before_server_create =
-      grpc_memory_counters_snapshot();
-  if (secure) {
+  std::vector<grpc_arg> args_vec;
+  if (absl::GetFlag(FLAGS_minstack)) {
+    args_vec.push_back(grpc_channel_arg_integer_create(
+        const_cast<char*>(GRPC_ARG_MINIMAL_STACK), 1));
+  }
+  grpc_channel_args args = {args_vec.size(), args_vec.data()};
+
+  MemStats before_server_create = MemStats::Snapshot();
+  if (absl::GetFlag(FLAGS_secure)) {
     grpc_ssl_pem_key_cert_pair pem_key_cert_pair = {test_server1_key,
                                                     test_server1_cert};
     grpc_server_credentials* ssl_creds = grpc_ssl_server_credentials_create(
         nullptr, &pem_key_cert_pair, 1, 0, nullptr);
-    server = grpc_server_create(nullptr, nullptr);
-    GPR_ASSERT(grpc_server_add_secure_http2_port(server, addr, ssl_creds));
+    server = grpc_server_create(&args, nullptr);
+    GPR_ASSERT(grpc_server_add_http2_port(server, addr.c_str(), ssl_creds));
     grpc_server_credentials_release(ssl_creds);
   } else {
-    server = grpc_server_create(nullptr, nullptr);
-    GPR_ASSERT(grpc_server_add_insecure_http2_port(server, addr));
+    server = grpc_server_create(&args, nullptr);
+    GPR_ASSERT(grpc_server_add_http2_port(
+        server, addr.c_str(), grpc_insecure_server_credentials_create()));
   }
 
   grpc_server_register_completion_queue(server, cq, nullptr);
   grpc_server_start(server);
 
-  struct grpc_memory_counters after_server_create =
-      grpc_memory_counters_snapshot();
-
-  gpr_free(addr_buf);
-  addr = addr_buf = nullptr;
+  MemStats after_server_create = MemStats::Snapshot();
 
   // initialize call instances
-  for (int i = 0; i < (int)(sizeof(calls) / sizeof(fling_call)); i++) {
+  for (int i = 0; i < static_cast<int>(sizeof(calls) / sizeof(fling_call));
+       i++) {
     grpc_call_details_init(&calls[i].call_details);
     calls[i].state = FLING_SERVER_NEW_REQUEST;
   }
 
   int next_call_idx = 0;
-  struct grpc_memory_counters current_snapshot;
+  MemStats current_snapshot;
 
   request_call_unary(next_call_idx);
 
@@ -257,12 +265,12 @@ int main(int argc, char** argv) {
             } else if (0 == grpc_slice_str_cmp(s->call_details.method,
                                                "Reflector/SimpleSnapshot")) {
               s->state = FLING_SERVER_SEND_STATUS_SNAPSHOT;
-              current_snapshot = grpc_memory_counters_snapshot();
+              current_snapshot = MemStats::Snapshot();
               send_snapshot(s, &current_snapshot);
             } else if (0 == grpc_slice_str_cmp(s->call_details.method,
                                                "Reflector/DestroyCalls")) {
               s->state = FLING_SERVER_BATCH_SEND_STATUS_FLING_CALL;
-              current_snapshot = grpc_memory_counters_snapshot();
+              current_snapshot = MemStats::Snapshot();
               send_snapshot(s, &current_snapshot);
             } else {
               gpr_log(GPR_ERROR, "Wrong call method");
@@ -280,13 +288,15 @@ int main(int argc, char** argv) {
             grpc_metadata_array_destroy(&s->request_metadata_recv);
             break;
           case FLING_SERVER_BATCH_SEND_STATUS_FLING_CALL:
-            for (int k = 0; k < (int)(sizeof(calls) / sizeof(fling_call));
+            for (int k = 0;
+                 k < static_cast<int>(sizeof(calls) / sizeof(fling_call));
                  ++k) {
               if (calls[k].state == FLING_SERVER_WAIT_FOR_DESTROY) {
                 calls[k].state = FLING_SERVER_SEND_STATUS_FLING_CALL;
                 send_status(&calls[k]);
               }
             }
+            ABSL_FALLTHROUGH_INTENDED;
           // no break here since we want to continue to case
           // FLING_SERVER_SEND_STATUS_SNAPSHOT to destroy the snapshot call
           case FLING_SERVER_SEND_STATUS_SNAPSHOT:
@@ -312,7 +322,6 @@ int main(int argc, char** argv) {
 
   grpc_server_destroy(server);
   grpc_completion_queue_destroy(cq);
-  grpc_shutdown();
-  grpc_memory_counters_destroy();
+  grpc_shutdown_blocking();
   return 0;
 }

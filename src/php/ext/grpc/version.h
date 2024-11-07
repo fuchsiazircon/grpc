@@ -20,6 +20,10 @@
 #ifndef VERSION_H
 #define VERSION_H
 
+<<<<<<< HEAD   (1d06f9 Avoid deprecated method)
 #define PHP_GRPC_VERSION "1.8.5"
+=======
+#define PHP_GRPC_VERSION "1.48.0RC1"
+>>>>>>> BRANCH (4c51ab Bump version to 1.48.0-pre1 (on v1.48.x branch) (#30194))
 
 #endif /* VERSION_H */
