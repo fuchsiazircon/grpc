@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2015 gRPC authors.
+ * Copyright 2018 gRPC authors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,9 +16,14 @@
  *
  */
 
+// DEPRECATED: The headers in include/grpc++ are deprecated. Please include the
+// headers in include/grpcpp instead. This header exists only for backwards
+// compatibility.
+
 #ifndef GRPCXX_IMPL_CODEGEN_PROTO_UTILS_H
 #define GRPCXX_IMPL_CODEGEN_PROTO_UTILS_H
 
+<<<<<<< HEAD   (1d06f9 Avoid deprecated method)
 #include <type_traits>
 
 #include <grpc++/impl/codegen/config_protobuf.h>
@@ -260,5 +265,8 @@ class SerializationTraits<T, typename std::enable_if<std::is_base_of<
 #endif
 
 }  // namespace grpc
+=======
+#include <grpcpp/impl/codegen/proto_utils.h>
+>>>>>>> BRANCH (4c51ab Bump version to 1.48.0-pre1 (on v1.48.x branch) (#30194))
 
 #endif  // GRPCXX_IMPL_CODEGEN_PROTO_UTILS_H
