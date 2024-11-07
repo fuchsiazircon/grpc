@@ -1,3 +1,4 @@
+<<<<<<< HEAD   (1d06f9 Avoid deprecated method)
 @rem Copyright 2016 gRPC authors.
 @rem
 @rem Licensed under the Apache License, Version 2.0 (the "License");
@@ -57,3 +58,5 @@ goto :EOF
 :error
 echo Failed!
 exit /b %errorlevel%
+=======
+>>>>>>> BRANCH (4c51ab Bump version to 1.48.0-pre1 (on v1.48.x branch) (#30194))
