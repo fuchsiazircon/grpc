@@ -1,3 +1,4 @@
+<<<<<<< HEAD   (1d06f9 Avoid deprecated method)
 #!/bin/bash
 # Copyright 2016 gRPC authors.
 #
@@ -43,3 +44,5 @@ nuget pack Grpc.nuspec -Version "1.8.5" -OutputDirectory ../../artifacts
 nuget pack Grpc.Tools.nuspec -Version "1.8.5" -OutputDirectory ../../artifacts
 
 (cd ../../artifacts && zip csharp_nugets_dotnetcli.zip *.nupkg)
+=======
+>>>>>>> BRANCH (4c51ab Bump version to 1.48.0-pre1 (on v1.48.x branch) (#30194))
