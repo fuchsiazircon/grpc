@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "2c847d86_faf0a851",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 9
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2024-11-07T22:39:34Z",
+      "side": 1,
+      "message": "Local `fx build` succeed with locally removed build/secondary/third_party/grpc/BUILD.gn.\n\nThat means my assumption is correct that builder will look for BUILD.gn in repo first.",
+      "revId": "0eb6c8029864babbdebc9bcf90225c52ad0a346f",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
