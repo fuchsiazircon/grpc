@@ -21,15 +21,10 @@
 #include <stdarg.h>
 #include <string.h>
 
-#include <string>
-
-#include "absl/strings/str_format.h"
-
-#include <grpc/grpc.h>
 #include <grpc/support/alloc.h>
 #include <grpc/support/log.h>
-
-#include "src/core/lib/gpr/useful.h"
+#include <grpc/support/string_util.h>
+#include <grpc/support/useful.h>
 #include "test/core/util/slice_splitter.h"
 #include "test/core/util/test_config.h"
 
@@ -104,7 +99,7 @@ static void test_succeeds(grpc_slice_split_mode split_mode,
   grpc_slice* slices;
   va_list args;
   grpc_http_response response;
-  response = {};
+  memset(&response, 0, sizeof(response));
 
   grpc_split_slices(split_mode, &input_slice, 1, &slices, &num_slices);
   grpc_slice_unref(input_slice);
@@ -156,9 +151,9 @@ static void test_fails(grpc_slice_split_mode split_mode,
   size_t num_slices;
   size_t i;
   grpc_slice* slices;
-  grpc_error_handle error = GRPC_ERROR_NONE;
+  grpc_error* error = GRPC_ERROR_NONE;
   grpc_http_response response;
-  response = {};
+  memset(&response, 0, sizeof(response));
 
   grpc_split_slices(split_mode, &input_slice, 1, &slices, &num_slices);
   grpc_slice_unref(input_slice);
@@ -174,7 +169,7 @@ static void test_fails(grpc_slice_split_mode split_mode,
   if (GRPC_ERROR_NONE == error) {
     error = grpc_http_parser_eof(&parser);
   }
-  GPR_ASSERT(!GRPC_ERROR_IS_NONE(error));
+  GPR_ASSERT(error != GRPC_ERROR_NONE);
   GRPC_ERROR_UNREF(error);
 
   grpc_http_response_destroy(&response);
@@ -189,7 +184,7 @@ static void test_request_fails(grpc_slice_split_mode split_mode,
   size_t num_slices;
   size_t i;
   grpc_slice* slices;
-  grpc_error_handle error = GRPC_ERROR_NONE;
+  grpc_error* error = GRPC_ERROR_NONE;
   grpc_http_request request;
   memset(&request, 0, sizeof(request));
 
@@ -199,15 +194,15 @@ static void test_request_fails(grpc_slice_split_mode split_mode,
   grpc_http_parser_init(&parser, GRPC_HTTP_REQUEST, &request);
 
   for (i = 0; i < num_slices; i++) {
-    if (GRPC_ERROR_IS_NONE(error)) {
+    if (error == GRPC_ERROR_NONE) {
       error = grpc_http_parser_parse(&parser, slices[i], nullptr);
     }
     grpc_slice_unref(slices[i]);
   }
-  if (GRPC_ERROR_IS_NONE(error)) {
+  if (error == GRPC_ERROR_NONE) {
     error = grpc_http_parser_eof(&parser);
   }
-  GPR_ASSERT(!GRPC_ERROR_IS_NONE(error));
+  GPR_ASSERT(error != GRPC_ERROR_NONE);
   GRPC_ERROR_UNREF(error);
 
   grpc_http_request_destroy(&request);
@@ -219,9 +214,9 @@ int main(int argc, char** argv) {
   size_t i;
   const grpc_slice_split_mode split_modes[] = {GRPC_SLICE_SPLIT_IDENTITY,
                                                GRPC_SLICE_SPLIT_ONE_BYTE};
+  char *tmp1, *tmp2;
 
-  grpc::testing::TestEnvironment env(&argc, argv);
-  grpc_init();
+  grpc_test_init(argc, argv);
 
   for (i = 0; i < GPR_ARRAY_SIZE(split_modes); i++) {
     test_succeeds(split_modes[i],
@@ -245,34 +240,6 @@ int main(int argc, char** argv) {
                   "\n"
                   "abc",
                   200, "abc", NULL);
-    test_succeeds(split_modes[i],
-                  "HTTP/1.1 200 OK\r\n"
-                  "Transfer-Encoding: chunked\r\n"
-                  "\r\n"
-                  "4\r\n"
-                  "This\r\n"
-                  "16;param1;param2\r\n"
-                  " is a chunked encoding\r\n"
-                  "1D\r\n"
-                  " example.\r\nNo params handled.\r\n"
-                  "0\r\n"
-                  "\r\n",
-                  200,
-                  "This is a chunked encoding example.\r\nNo params handled.",
-                  "Transfer-Encoding", "chunked", NULL);
-    test_succeeds(split_modes[i],
-                  "HTTP/1.1 200 OK\r\n"
-                  "Transfer-Encoding: chunked\r\n"
-                  "\r\n"
-                  "e\r\n"
-                  "HTTP Trailers \r\n"
-                  "13\r\n"
-                  "are also supported.\r\n"
-                  "0\r\n"
-                  "abc: xyz\r\n"
-                  "\r\n",
-                  200, "HTTP Trailers are also supported.", "Transfer-Encoding",
-                  "chunked", "abc", "xyz", NULL);
     test_request_succeeds(split_modes[i],
                           "GET / HTTP/1.0\r\n"
                           "\r\n",
@@ -323,16 +290,15 @@ int main(int argc, char** argv) {
     test_request_fails(split_modes[i], "GET / HTTP/1.2\r\n");
     test_request_fails(split_modes[i], "GET / HTTP/1.0\n");
 
-    char* tmp1 =
+    tmp1 =
         static_cast<char*>(gpr_malloc(2 * GRPC_HTTP_PARSER_MAX_HEADER_LENGTH));
     memset(tmp1, 'a', 2 * GRPC_HTTP_PARSER_MAX_HEADER_LENGTH - 1);
     tmp1[2 * GRPC_HTTP_PARSER_MAX_HEADER_LENGTH - 1] = 0;
-    std::string tmp2 =
-        absl::StrFormat("HTTP/1.0 200 OK\r\nxyz: %s\r\n\r\n", tmp1);
+    gpr_asprintf(&tmp2, "HTTP/1.0 200 OK\r\nxyz: %s\r\n\r\n", tmp1);
+    test_fails(split_modes[i], tmp2);
     gpr_free(tmp1);
-    test_fails(split_modes[i], tmp2.c_str());
+    gpr_free(tmp2);
   }
 
-  grpc_shutdown();
   return 0;
 }

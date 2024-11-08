@@ -13,22 +13,16 @@
 # limitations under the License.
 
 # Test stubs for various scenarios
-require 'spec_helper'
+require 'grpc'
 
 # A test message
 class EchoMsg
-  attr_reader :msg
-
-  def initialize(msg: '')
-    @msg = msg
+  def self.marshal(_o)
+    ''
   end
 
-  def self.marshal(o)
-    o.msg
-  end
-
-  def self.unmarshal(msg)
-    EchoMsg.new(msg: msg)
+  def self.unmarshal(_o)
+    EchoMsg.new
   end
 end
 
@@ -39,7 +33,6 @@ class EchoService
   rpc :a_client_streaming_rpc, stream(EchoMsg), EchoMsg
   rpc :a_server_streaming_rpc, EchoMsg, stream(EchoMsg)
   rpc :a_bidi_rpc, stream(EchoMsg), stream(EchoMsg)
-  rpc :a_client_streaming_rpc_unimplemented, stream(EchoMsg), EchoMsg
   attr_reader :received_md
 
   def initialize(**kw)
@@ -57,9 +50,7 @@ class EchoService
   def a_client_streaming_rpc(call)
     # iterate through requests so call can complete
     call.output_metadata.update(@trailing_metadata)
-    call.each_remote_read.each do |r|
-      GRPC.logger.info(r)
-    end
+    call.each_remote_read.each { |r| p r }
     EchoMsg.new
   end
 
@@ -70,9 +61,7 @@ class EchoService
 
   def a_bidi_rpc(requests, call)
     call.output_metadata.update(@trailing_metadata)
-    requests.each do |r|
-      GRPC.logger.info(r)
-    end
+    requests.each { |r| p r }
     [EchoMsg.new, EchoMsg.new]
   end
 end
@@ -82,37 +71,35 @@ EchoStub = EchoService.rpc_stub_class
 # For testing server interceptors
 class TestServerInterceptor < GRPC::ServerInterceptor
   def request_response(request:, call:, method:)
-    GRPC.logger.info("Received request/response call at method #{method}" \
-      " with request #{request} for call #{call}")
+    p "Received request/response call at method #{method}" \
+      " with request #{request} for call #{call}"
     call.output_metadata[:interc] = 'from_request_response'
-    GRPC.logger.info("[GRPC::Ok] (#{method.owner.name}.#{method.name})")
+    p "[GRPC::Ok] (#{method.owner.name}.#{method.name})"
     yield
   end
 
   def client_streamer(call:, method:)
     call.output_metadata[:interc] = 'from_client_streamer'
     call.each_remote_read.each do |r|
-      GRPC.logger.info("In interceptor: #{r}")
+      p "In interceptor: #{r}"
     end
-    GRPC.logger.info(
-      "Received client streamer call at method #{method} for call #{call}"
-    )
+    p "Received client streamer call at method #{method} for call #{call}"
     yield
   end
 
   def server_streamer(request:, call:, method:)
-    GRPC.logger.info("Received server streamer call at method #{method} with request" \
-      " #{request} for call #{call}")
+    p "Received server streamer call at method #{method} with request" \
+      " #{request} for call #{call}"
     call.output_metadata[:interc] = 'from_server_streamer'
     yield
   end
 
   def bidi_streamer(requests:, call:, method:)
     requests.each do |r|
-      GRPC.logger.info("Bidi request: #{r}")
+      p "Bidi request: #{r}"
     end
-    GRPC.logger.info("Received bidi streamer call at method #{method} with requests" \
-      " #{requests} for call #{call}")
+    p "Received bidi streamer call at method #{method} with requests" \
+      " #{requests} for call #{call}"
     call.output_metadata[:interc] = 'from_bidi_streamer'
     yield
   end
@@ -121,38 +108,38 @@ end
 # For testing client interceptors
 class TestClientInterceptor < GRPC::ClientInterceptor
   def request_response(request:, call:, method:, metadata: {})
-    GRPC.logger.info("Intercepted request/response call at method #{method}" \
+    p "Intercepted request/response call at method #{method}" \
       " with request #{request} for call #{call}" \
-      " and metadata: #{metadata}")
+      " and metadata: #{metadata}"
     metadata['foo'] = 'bar_from_request_response'
     yield
   end
 
   def client_streamer(requests:, call:, method:, metadata: {})
-    GRPC.logger.info("Received client streamer call at method #{method}" \
+    p "Received client streamer call at method #{method}" \
       " with requests #{requests} for call #{call}" \
-      " and metadata: #{metadata}")
+      " and metadata: #{metadata}"
     requests.each do |r|
-      GRPC.logger.info("In client interceptor: #{r}")
+      p "In client interceptor: #{r}"
     end
     metadata['foo'] = 'bar_from_client_streamer'
     yield
   end
 
   def server_streamer(request:, call:, method:, metadata: {})
-    GRPC.logger.info("Received server streamer call at method #{method}" \
+    p "Received server streamer call at method #{method}" \
       " with request #{request} for call #{call}" \
-      " and metadata: #{metadata}")
+      " and metadata: #{metadata}"
     metadata['foo'] = 'bar_from_server_streamer'
     yield
   end
 
   def bidi_streamer(requests:, call:, method:, metadata: {})
-    GRPC.logger.info("Received bidi streamer call at method #{method}" \
+    p "Received bidi streamer call at method #{method}" \
       "with requests #{requests} for call #{call}" \
-      " and metadata: #{metadata}")
+      " and metadata: #{metadata}"
     requests.each do |r|
-      GRPC.logger.info("In client interceptor: #{r}")
+      p "In client interceptor: #{r}"
     end
     metadata['foo'] = 'bar_from_bidi_streamer'
     yield

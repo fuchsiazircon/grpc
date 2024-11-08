@@ -16,27 +16,26 @@
  *
  */
 
+#include <grpc/grpc.h>
+#include <grpc/grpc_security.h>
+
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-
-#include <grpc/grpc.h>
-#include <grpc/grpc_security.h>
 #ifndef _WIN32
 /* This is for _exit() below, which is temporary. */
 #include <unistd.h>
 #endif
 
 #include <grpc/support/alloc.h>
+#include <grpc/support/cmdline.h>
+#include <grpc/support/host_port.h>
 #include <grpc/support/log.h>
 #include <grpc/support/time.h>
-
-#include "src/core/lib/gprpp/host_port.h"
 #include "src/core/lib/profiling/timers.h"
 #include "test/core/end2end/data/ssl_test_data.h"
-#include "test/core/util/cmdline.h"
 #include "test/core/util/grpc_profiler.h"
 #include "test/core/util/port.h"
 #include "test/core/util/test_config.h"
@@ -59,7 +58,7 @@ static int was_cancelled = 2;
 static grpc_op unary_ops[6];
 static int got_sigint = 0;
 
-static void* tag(intptr_t t) { return reinterpret_cast<void*>(t); }
+static void* tag(intptr_t t) { return (void*)t; }
 
 typedef enum {
   FLING_SERVER_NEW_REQUEST = 1,
@@ -112,8 +111,7 @@ static void handle_unary_method(void) {
   op->data.recv_close_on_server.cancelled = &was_cancelled;
   op++;
 
-  error = grpc_call_start_batch(call, unary_ops,
-                                static_cast<size_t>(op - unary_ops),
+  error = grpc_call_start_batch(call, unary_ops, (size_t)(op - unary_ops),
                                 tag(FLING_SERVER_BATCH_OPS_FOR_UNARY), nullptr);
   GPR_ASSERT(GRPC_CALL_OK == error);
 }
@@ -167,12 +165,12 @@ static void start_send_status(void) {
 
 /* We have some sort of deadlock, so let's not exit gracefully for now.
    When that is resolved, please remove the #include <unistd.h> above. */
-static void sigint_handler(int /*x*/) { _exit(0); }
+static void sigint_handler(int x) { _exit(0); }
 
 int main(int argc, char** argv) {
   grpc_event ev;
   call_state* s;
-  std::string addr_buf;
+  char* addr_buf = nullptr;
   gpr_cmdline* cl;
   grpc_completion_queue* shutdown_cq;
   int shutdown_started = 0;
@@ -186,12 +184,11 @@ int main(int argc, char** argv) {
   gpr_timers_set_log_filename("latency_trace.fling_server.txt");
 
   GPR_ASSERT(argc >= 1);
-  argc = 1;
   fake_argv[0] = argv[0];
-  grpc_test_init(&argc, fake_argv);
+  grpc_test_init(1, fake_argv);
 
   grpc_init();
-  srand(static_cast<unsigned>(clock()));
+  srand((unsigned)clock());
 
   cl = gpr_cmdline_create("fling server");
   gpr_cmdline_add_string(cl, "bind", "Bind host:port", &addr);
@@ -200,29 +197,29 @@ int main(int argc, char** argv) {
   gpr_cmdline_destroy(cl);
 
   if (addr == nullptr) {
-    addr_buf = grpc_core::JoinHostPort("::", grpc_pick_unused_port_or_die());
-    addr = addr_buf.c_str();
+    gpr_join_host_port(&addr_buf, "::", grpc_pick_unused_port_or_die());
+    addr = addr_buf;
   }
   gpr_log(GPR_INFO, "creating server on: %s", addr);
 
   cq = grpc_completion_queue_create_for_next(nullptr);
-  grpc_server_credentials* creds;
   if (secure) {
     grpc_ssl_pem_key_cert_pair pem_key_cert_pair = {test_server1_key,
                                                     test_server1_cert};
-    creds = grpc_ssl_server_credentials_create(nullptr, &pem_key_cert_pair, 1,
-                                               0, nullptr);
+    grpc_server_credentials* ssl_creds = grpc_ssl_server_credentials_create(
+        nullptr, &pem_key_cert_pair, 1, 0, nullptr);
+    server = grpc_server_create(nullptr, nullptr);
+    GPR_ASSERT(grpc_server_add_secure_http2_port(server, addr, ssl_creds));
+    grpc_server_credentials_release(ssl_creds);
   } else {
-    creds = grpc_insecure_server_credentials_create();
+    server = grpc_server_create(nullptr, nullptr);
+    GPR_ASSERT(grpc_server_add_insecure_http2_port(server, addr));
   }
-  server = grpc_server_create(nullptr, nullptr);
-  GPR_ASSERT(grpc_server_add_http2_port(server, addr, creds));
-  grpc_server_credentials_release(creds);
   grpc_server_register_completion_queue(server, cq, nullptr);
   grpc_server_start(server);
 
-  addr = nullptr;
-  addr_buf.clear();
+  gpr_free(addr_buf);
+  addr = addr_buf = nullptr;
 
   grpc_call_details_init(&call_details);
 
@@ -254,7 +251,7 @@ int main(int argc, char** argv) {
     s = static_cast<call_state*>(ev.tag);
     switch (ev.type) {
       case GRPC_OP_COMPLETE:
-        switch (reinterpret_cast<intptr_t>(s)) {
+        switch ((intptr_t)s) {
           case FLING_SERVER_NEW_REQUEST:
             if (call != nullptr) {
               if (0 == grpc_slice_str_cmp(call_details.method,

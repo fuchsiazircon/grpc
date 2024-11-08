@@ -18,18 +18,20 @@
 
 #include <thread>
 
-#include <gtest/gtest.h>
+#include <grpc++/impl/codegen/config.h>
+
+#include <grpc++/server.h>
+#include <grpc++/server_builder.h>
+
+#include <grpc++/create_channel.h>
+#include <grpc++/security/credentials.h>
 
 #include <grpc/support/log.h>
-#include <grpcpp/create_channel.h>
-#include <grpcpp/impl/codegen/config.h>
-#include <grpcpp/security/credentials.h>
-#include <grpcpp/server.h>
-#include <grpcpp/server_builder.h>
 
 #include "src/proto/grpc/testing/echo.grpc.pb.h"
 #include "test/core/util/port.h"
-#include "test/core/util/test_config.h"
+
+#include <gtest/gtest.h>
 
 namespace grpc {
 namespace {
@@ -62,7 +64,7 @@ TEST(ServerRequestCallTest, ShortDeadlineDoesNotCauseOkayFalse) {
         std::lock_guard<std::mutex> lock(mu);
         if (!shutting_down) {
           service.RequestEcho(&ctx, &req, &responder, cq.get(), cq.get(),
-                              reinterpret_cast<void*>(1));
+                              (void*)1);
         }
       }
 
@@ -93,7 +95,7 @@ TEST(ServerRequestCallTest, ShortDeadlineDoesNotCauseOkayFalse) {
       response.set_message("foobar");
       // A bit of sleep to make sure the deadline elapses.
       gpr_sleep_until(gpr_time_add(gpr_now(GPR_CLOCK_MONOTONIC),
-                                   gpr_time_from_seconds(1, GPR_TIMESPAN)));
+                                   gpr_time_from_millis(50, GPR_TIMESPAN)));
       {
         std::lock_guard<std::mutex> lock(mu);
         if (shutting_down) {
@@ -103,8 +105,7 @@ TEST(ServerRequestCallTest, ShortDeadlineDoesNotCauseOkayFalse) {
           continue;
         }
         gpr_log(GPR_INFO, "Finishing request %d", n);
-        responder.Finish(response, grpc::Status::OK,
-                         reinterpret_cast<void*>(2));
+        responder.Finish(response, grpc::Status::OK, (void*)2);
         if (!cq->Next(&tag, &ok)) {
           break;
         }
@@ -114,7 +115,7 @@ TEST(ServerRequestCallTest, ShortDeadlineDoesNotCauseOkayFalse) {
   });
 
   auto stub = testing::EchoTestService::NewStub(
-      grpc::CreateChannel(address, InsecureChannelCredentials()));
+      CreateChannel(address, InsecureChannelCredentials()));
 
   for (int i = 0; i < 100; i++) {
     gpr_log(GPR_INFO, "Sending %d.", i);
@@ -130,12 +131,12 @@ TEST(ServerRequestCallTest, ShortDeadlineDoesNotCauseOkayFalse) {
     // deadline, whether due to the sleep or because the server was unable to
     // even fetch the request from the CQ before the deadline elapsed.
     testing::EchoResponse response;
-    grpc::ClientContext ctx;
+    ::grpc::ClientContext ctx;
     ctx.set_fail_fast(false);
     ctx.set_deadline(std::chrono::system_clock::now() +
                      std::chrono::milliseconds(1));
     grpc::Status status = stub->Echo(&ctx, request, &response);
-    EXPECT_EQ(StatusCode::DEADLINE_EXCEEDED, status.error_code());
+    EXPECT_EQ(DEADLINE_EXCEEDED, status.error_code());
     gpr_log(GPR_INFO, "Success.");
   }
   gpr_log(GPR_INFO, "Done sending RPCs.");
@@ -157,7 +158,6 @@ TEST(ServerRequestCallTest, ShortDeadlineDoesNotCauseOkayFalse) {
 }  // namespace grpc
 
 int main(int argc, char** argv) {
-  grpc::testing::TestEnvironment env(&argc, argv);
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }

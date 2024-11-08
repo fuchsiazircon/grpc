@@ -17,13 +17,13 @@
  *
  */
 
-class ChanellCredentialsTest extends \PHPUnit\Framework\TestCase
+class ChanellCredentialsTest extends PHPUnit_Framework_TestCase
 {
-    public function setUp(): void
+    public function setUp()
     {
     }
 
-    public function tearDown(): void
+    public function tearDown()
     {
     }
 
@@ -46,25 +46,19 @@ class ChanellCredentialsTest extends \PHPUnit\Framework\TestCase
         $this->assertNull($channel_credentials);
     }
 
-    public function testDefaultRootsPem()
-    {
-        Grpc\ChannelCredentials::setDefaultRootsPem("Pem-Content-Not-Verified");
-        $this->assertTrue(Grpc\ChannelCredentials::isDefaultRootsPemSet());
-        Grpc\ChannelCredentials::invalidateDefaultRootsPem();
-        $this->assertFalse(Grpc\ChannelCredentials::isDefaultRootsPemSet());
-        Grpc\ChannelCredentials::setDefaultRootsPem("Content-Not-Verified");
-        $this->assertTrue(Grpc\ChannelCredentials::isDefaultRootsPemSet());
-    }
-
+    /**
+     * @expectedException InvalidArgumentException
+     */
     public function testInvalidCreateSsl()
     {
-        $this->expectException(\InvalidArgumentException::class);
         $channel_credentials = Grpc\ChannelCredentials::createSsl([]);
     }
 
+    /**
+     * @expectedException InvalidArgumentException
+     */
     public function testInvalidCreateComposite()
     {
-        $this->expectException(\InvalidArgumentException::class);
         $channel_credentials = Grpc\ChannelCredentials::createComposite(
             'something', 'something');
     }

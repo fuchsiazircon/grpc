@@ -1,17 +1,15 @@
+*.xproj.user
 *.userprefs
-*.user
+*.csproj.user
 *.lock.json
-/*.suo
-/*.sdf
-/.vs/
-bin/
-obj/
-*.nupkg
 StyleCop.Cache
-/packages/
-/protoc_plugins/
+test-results
+packages
+Grpc.v12.suo
+Grpc.sdf
 
-test-results/
 TestResult.xml
 coverage_results.xml
 /TestResults
+.vs/
+*.nupkg

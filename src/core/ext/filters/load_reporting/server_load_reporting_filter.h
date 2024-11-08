@@ -19,39 +19,18 @@
 #ifndef GRPC_CORE_EXT_FILTERS_LOAD_REPORTING_SERVER_LOAD_REPORTING_FILTER_H
 #define GRPC_CORE_EXT_FILTERS_LOAD_REPORTING_SERVER_LOAD_REPORTING_FILTER_H
 
-#include <grpc/support/port_platform.h>
+#include "src/core/ext/filters/load_reporting/server_load_reporting_plugin.h"
+#include "src/core/lib/channel/channel_stack.h"
 
-#include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-#include <string>
+extern const grpc_channel_filter grpc_server_load_reporting_filter;
 
-#include "absl/status/statusor.h"
+#ifdef __cplusplus
+}
+#endif
 
-#include "src/core/lib/channel/channel_args.h"
-#include "src/core/lib/channel/promise_based_filter.h"
-#include "src/core/lib/promise/arena_promise.h"
-#include "src/core/lib/transport/transport.h"
-
-namespace grpc_core {
-
-class ServerLoadReportingFilter : public ChannelFilter {
- public:
-  static absl::StatusOr<ServerLoadReportingFilter> Create(ChannelArgs args,
-                                                          ChannelFilter::Args);
-
-  // Getters.
-  const char* peer_identity() { return peer_identity_.c_str(); }
-  size_t peer_identity_len() { return peer_identity_.length(); }
-
-  // Construct a promise for one call.
-  ArenaPromise<ServerMetadataHandle> MakeCallPromise(
-      CallArgs call_args, NextPromiseFactory next_promise_factory) override;
-
- private:
-  // The peer's authenticated identity.
-  std::string peer_identity_;
-};
-
-}  // namespace grpc_core
-
-#endif  // GRPC_CORE_EXT_FILTERS_LOAD_REPORTING_SERVER_LOAD_REPORTING_FILTER_H
+#endif /* GRPC_CORE_EXT_FILTERS_LOAD_REPORTING_SERVER_LOAD_REPORTING_FILTER_H \
+        */

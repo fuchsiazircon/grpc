@@ -19,11 +19,17 @@
 #ifndef GRPC_CORE_LIB_IOMGR_EV_POLL_POSIX_H
 #define GRPC_CORE_LIB_IOMGR_EV_POLL_POSIX_H
 
-#include <grpc/support/port_platform.h>
-
 #include "src/core/lib/iomgr/ev_posix.h"
 
-extern const grpc_event_engine_vtable grpc_ev_poll_posix;
-extern const grpc_event_engine_vtable grpc_ev_none_posix;
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+const grpc_event_engine_vtable* grpc_init_poll_posix(bool explicit_request);
+const grpc_event_engine_vtable* grpc_init_poll_cv_posix(bool explicit_request);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* GRPC_CORE_LIB_IOMGR_EV_POLL_POSIX_H */

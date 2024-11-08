@@ -16,7 +16,7 @@
  *
  */
 
-#include <grpcpp/health_check_service_interface.h>
+#include <grpc++/health_check_service_interface.h>
 
 namespace grpc {
 namespace {

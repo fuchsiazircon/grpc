@@ -13,15 +13,13 @@
 # limitations under the License.
 """Tests of grpc._channel.Channel connectivity."""
 
-import logging
 import threading
 import time
 import unittest
 
 import grpc
-
-from tests.unit import thread_pool
 from tests.unit.framework.common import test_constants
+from tests.unit import _thread_pool
 
 
 def _ready_in_connectivities(connectivities):
@@ -76,8 +74,6 @@ class ChannelConnectivityTest(unittest.TestCase):
         channel.unsubscribe(callback.update)
         fifth_connectivities = callback.connectivities()
 
-        channel.close()
-
         self.assertSequenceEqual((grpc.ChannelConnectivity.IDLE,),
                                  first_connectivities)
         self.assertNotIn(grpc.ChannelConnectivity.READY, second_connectivities)
@@ -86,10 +82,8 @@ class ChannelConnectivityTest(unittest.TestCase):
         self.assertNotIn(grpc.ChannelConnectivity.READY, fifth_connectivities)
 
     def test_immediately_connectable_channel_connectivity(self):
-        recording_thread_pool = thread_pool.RecordingThreadPool(
-            max_workers=None)
-        server = grpc.server(recording_thread_pool,
-                             options=(('grpc.so_reuseport', 0),))
+        thread_pool = _thread_pool.RecordingThreadPool(max_workers=None)
+        server = grpc.server(thread_pool)
         port = server.add_insecure_port('[::]:0')
         server.start()
         first_callback = _Callback()
@@ -113,8 +107,7 @@ class ChannelConnectivityTest(unittest.TestCase):
             _ready_in_connectivities)
         second_callback.block_until_connectivities_satisfy(
             _ready_in_connectivities)
-        channel.close()
-        server.stop(None)
+        del channel
 
         self.assertSequenceEqual((grpc.ChannelConnectivity.IDLE,),
                                  first_connectivities)
@@ -128,13 +121,11 @@ class ChannelConnectivityTest(unittest.TestCase):
                          fourth_connectivities)
         self.assertNotIn(grpc.ChannelConnectivity.SHUTDOWN,
                          fourth_connectivities)
-        self.assertFalse(recording_thread_pool.was_used())
+        self.assertFalse(thread_pool.was_used())
 
     def test_reachable_then_unreachable_channel_connectivity(self):
-        recording_thread_pool = thread_pool.RecordingThreadPool(
-            max_workers=None)
-        server = grpc.server(recording_thread_pool,
-                             options=(('grpc.so_reuseport', 0),))
+        thread_pool = _thread_pool.RecordingThreadPool(max_workers=None)
+        server = grpc.server(thread_pool)
         port = server.add_insecure_port('[::]:0')
         server.start()
         callback = _Callback()
@@ -147,10 +138,8 @@ class ChannelConnectivityTest(unittest.TestCase):
         callback.block_until_connectivities_satisfy(
             _last_connectivity_is_not_ready)
         channel.unsubscribe(callback.update)
-        channel.close()
-        self.assertFalse(recording_thread_pool.was_used())
+        self.assertFalse(thread_pool.was_used())
 
 
 if __name__ == '__main__':
-    logging.basicConfig()
     unittest.main(verbosity=2)

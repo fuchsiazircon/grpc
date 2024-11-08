@@ -15,30 +15,25 @@
  * limitations under the License.
  *
  */
-
-#import "GRPCCallLegacy.h"
+#import "GRPCCall.h"
 
 #include <AvailabilityMacros.h>
 
 /**
- * The interface is deprecated. Please use GRPCCallOptions instead for corresponding configurations.
+ * Methods to configure GRPC channel options.
  */
 @interface GRPCCall (ChannelArg)
 
+/**
+ * Use the provided @c userAgentPrefix at the beginning of the HTTP User Agent string for all calls
+ * to the specified @c host.
+ */
 + (void)setUserAgentPrefix:(nonnull NSString *)userAgentPrefix forHost:(nonnull NSString *)host;
-+ (void)setUserAgentSuffix:(nonnull NSString *)userAgentSuffix forHost:(nonnull NSString *)host;
+
+/** The default response size limit is 4MB. Set this to override that default. */
 + (void)setResponseSizeLimit:(NSUInteger)limit forHost:(nonnull NSString *)host;
+
 + (void)closeOpenConnections DEPRECATED_MSG_ATTRIBUTE("The API for this feature is experimental, "
                                                       "and might be removed or modified at any "
                                                       "time.");
-+ (void)setDefaultCompressMethod:(GRPCCompressAlgorithm)algorithm forhost:(nonnull NSString *)host;
-+ (void)setKeepaliveWithInterval:(int)interval
-                         timeout:(int)timeout
-                         forHost:(nonnull NSString *)host;
-+ (void)enableRetry:(BOOL)enabled forHost:(nonnull NSString *)host;
-+ (void)setMinConnectTimeout:(unsigned int)timeout
-              initialBackoff:(unsigned int)initialBackoff
-                  maxBackoff:(unsigned int)maxBackoff
-                     forHost:(nonnull NSString *)host;
-
 @end

@@ -22,5 +22,6 @@
 // instead. This file can be regenerated from the template by running
 // `tools/buildgen/generate_projects.sh`.
 
-#define GRPC_OBJC_VERSION_STRING @"1.48.0-pre1"
-#define GRPC_C_VERSION_STRING @"26.0.0"
+
+#define GRPC_OBJC_VERSION_STRING @"1.8.5"
+#define GRPC_C_VERSION_STRING @"5.0.0"

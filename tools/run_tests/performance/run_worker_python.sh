@@ -15,6 +15,6 @@
 
 set -ex
 
-cd "$(dirname "$0")/../../.."
+cd $(dirname $0)/../../..
 
-bazel-bin/src/python/grpcio_tests/tests/qps/qps_worker "$@"
+PYTHONPATH=src/python/grpcio_tests:src/python/gens py27/bin/python src/python/grpcio_tests/tests/qps/qps_worker.py $@

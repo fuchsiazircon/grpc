@@ -12,19 +12,19 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-load("//bazel:grpc_build_system.bzl", "grpc_cc_library", "grpc_cc_test", "grpc_package")
-load("//test/core/util:grpc_fuzzer.bzl", "grpc_fuzzer")
+load("//bazel:grpc_build_system.bzl", "grpc_cc_library", "grpc_cc_test", "grpc_cc_binary", "grpc_package")
 
 grpc_package(name = "test/core/http")
 
-licenses(["notice"])
+licenses(["notice"])  # Apache v2
+
+load("//test/core/util:grpc_fuzzer.bzl", "grpc_fuzzer")
 
 grpc_fuzzer(
     name = "response_fuzzer",
     srcs = ["response_fuzzer.cc"],
-    corpus = "response_corpus",
     language = "C++",
-    tags = ["no_windows"],
+    corpus = "response_corpus",
     deps = [
         "//:gpr",
         "//:grpc",
@@ -35,9 +35,8 @@ grpc_fuzzer(
 grpc_fuzzer(
     name = "request_fuzzer",
     srcs = ["request_fuzzer.cc"],
-    corpus = "request_corpus",
     language = "C++",
-    tags = ["no_windows"],
+    corpus = "request_corpus",
     deps = [
         "//:gpr",
         "//:grpc",
@@ -59,64 +58,35 @@ grpc_fuzzer(
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-licenses(["notice"])
+licenses(["notice"])  # Apache v2
 
-grpc_cc_library(
-    name = "httpcli_test_util",
-    testonly = True,
-    srcs = ["httpcli_test_util.cc"],
-    hdrs = ["httpcli_test_util.h"],
-    deps = [
-        "//:gpr",
-        "//test/core/end2end:ssl_test_data",
-        "//test/core/util:grpc_test_util",
-    ],
-)
+load("//test/core/util:grpc_fuzzer.bzl", "grpc_fuzzer")
 
 grpc_cc_test(
     name = "httpcli_test",
     srcs = ["httpcli_test.cc"],
-    data = [
-        "python_wrapper.sh",
-        "test_server.py",
-        "//src/core/tsi/test_creds:server1.key",
-        "//src/core/tsi/test_creds:server1.pem",
-    ],
-    external_deps = ["gtest"],
     language = "C++",
-    tags = ["no_windows"],
+    data = ["test_server.py"],
     deps = [
-        ":httpcli_test_util",
         "//:gpr",
         "//:grpc",
         "//test/core/end2end:ssl_test_data",
-        "//test/core/util:fake_udp_and_tcp_server",
+        "//test/core/util:gpr_test_util",
         "//test/core/util:grpc_test_util",
-        "//test/cpp/util:test_util",
     ],
 )
 
 grpc_cc_test(
     name = "httpscli_test",
     srcs = ["httpscli_test.cc"],
-    data = [
-        "python_wrapper.sh",
-        "test_server.py",
-        "//src/core/tsi/test_creds:ca.pem",
-        "//src/core/tsi/test_creds:server1.key",
-        "//src/core/tsi/test_creds:server1.pem",
-    ],
-    external_deps = ["gtest"],
     language = "C++",
-    tags = ["no_windows"],
+    data = ["test_server.py"],
     deps = [
-        ":httpcli_test_util",
         "//:gpr",
         "//:grpc",
         "//test/core/end2end:ssl_test_data",
-        "//test/core/util:fake_udp_and_tcp_server",
+        "//test/core/util:gpr_test_util",
         "//test/core/util:grpc_test_util",
-        "//test/cpp/util:test_util",
     ],
 )
 
@@ -124,24 +94,11 @@ grpc_cc_test(
     name = "parser_test",
     srcs = ["parser_test.cc"],
     language = "C++",
-    uses_event_engine = False,
-    uses_polling = False,
     deps = [
         "//:gpr",
         "//:grpc",
         "//test/core/end2end:ssl_test_data",
-        "//test/core/util:grpc_test_util",
-    ],
-)
-
-grpc_cc_test(
-    name = "format_request_test",
-    srcs = ["format_request_test.cc"],
-    language = "C++",
-    deps = [
-        "//:gpr",
-        "//:grpc",
-        "//test/core/end2end:ssl_test_data",
+        "//test/core/util:gpr_test_util",
         "//test/core/util:grpc_test_util",
     ],
 )

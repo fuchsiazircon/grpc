@@ -14,12 +14,13 @@
 # limitations under the License.
 set -ex
 
-# the platform for which we wanna build the native gem
-GEM_PLATFORM="$1"
+SYSTEM=`uname | cut -f 1 -d_`
 
-SYSTEM=$(uname | cut -f 1 -d_)
-
-cd "$(dirname "$0")/../../.."
+cd $(dirname $0)/../../..
+set +ex
+[[ -s /etc/profile.d/rvm.sh ]] && . /etc/profile.d/rvm.sh
+[[ -s "$HOME/.rvm/scripts/rvm" ]] && source "$HOME/.rvm/scripts/rvm"
+set -ex
 
 if [ "$SYSTEM" == "MSYS" ] ; then
   SYSTEM=MINGW32
@@ -33,29 +34,19 @@ if [ "$SYSTEM" == "MINGW32" ] ; then
   exit 1
 fi
 
-# log ruby version for easier debugging if things go wrong
-# we assume that the current ruby version has already been selected
-# (e.g. by the top-level CI script or with rvm locally)
-ruby --version
+set +ex
+rvm use default
+gem install bundler --update
 
-# log gem versions for easier debugging if things go wrong
-gem list || true
-
-# avoid polluting the global gem diretory
-# by configuring "bundle install" to install all the gems
-# into a project-local directory
-export BUNDLE_PATH=bundle_local_gems
 tools/run_tests/helper_scripts/bundle_install_wrapper.sh
 
-# set the dockerhub org under which all the gRPC's ruby-compiler-dock docker images
-# are available.
+set -ex
+
 export DOCKERHUB_ORGANIZATION=grpctesting
-bundle exec rake "gem:native[${GEM_PLATFORM}]"
+rake gem:native
 
 if [ "$SYSTEM" == "Darwin" ] ; then
-  # TODO: consider rewriting this to pass shellcheck
-  # shellcheck disable=SC2046,SC2010
-  rm $(ls pkg/*.gem | grep -v darwin)
+  rm `ls pkg/*.gem | grep -v darwin`
 fi
 
 mkdir -p "${ARTIFACTS_OUT}"

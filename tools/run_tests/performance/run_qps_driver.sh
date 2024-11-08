@@ -15,9 +15,9 @@
 
 set -ex
 
-cd "$(dirname "$0")/../../.."
+cd $(dirname $0)/../../..
 
-cmake/build/qps_json_driver "$@"
+bins/opt/qps_json_driver "$@"
 
 if [ "$BQ_RESULT_TABLE" != "" ]
 then

@@ -21,8 +21,6 @@ import logging
 
 import six
 
-_LOGGER = logging.getLogger(__name__)
-
 
 class Outcome(six.with_metaclass(abc.ABCMeta)):
     """A sum type describing the outcome of some call.
@@ -52,10 +50,10 @@ class _EasyOutcome(
 
 def _call_logging_exceptions(behavior, message, *args, **kwargs):
     try:
-        return _EasyOutcome(Outcome.Kind.RETURNED, behavior(*args, **kwargs),
-                            None)
+        return _EasyOutcome(Outcome.Kind.RETURNED,
+                            behavior(*args, **kwargs), None)
     except Exception as e:  # pylint: disable=broad-except
-        _LOGGER.exception(message)
+        logging.exception(message)
         return _EasyOutcome(Outcome.Kind.RAISED, None, e)
 
 

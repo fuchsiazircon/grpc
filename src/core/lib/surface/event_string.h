@@ -19,13 +19,17 @@
 #ifndef GRPC_CORE_LIB_SURFACE_EVENT_STRING_H
 #define GRPC_CORE_LIB_SURFACE_EVENT_STRING_H
 
-#include <grpc/support/port_platform.h>
+#include <grpc/grpc.h>
 
-#include <string>
-
-#include <grpc/impl/codegen/grpc_types.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* Returns a string describing an event. Must be later freed with gpr_free() */
-std::string grpc_event_string(grpc_event* ev);
+char* grpc_event_string(grpc_event* ev);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* GRPC_CORE_LIB_SURFACE_EVENT_STRING_H */

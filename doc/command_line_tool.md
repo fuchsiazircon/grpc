@@ -32,7 +32,7 @@ The command line tool should support the following things:
 
 To use the tool, you need to get the grpc repository and make sure your system
 has the prerequisites for building grpc from source, given in the [installation
-instructions](../BUILDING.md).
+instructions](https://github.com/grpc/grpc/blob/master/INSTALL.md).
 
 In order to build the grpc command line tool from a fresh clone of the grpc
 repository, you need to run the following command to update submodules:
@@ -41,159 +41,67 @@ repository, you need to run the following command to update submodules:
 git submodule update --init
 ```
 
-Once the prerequisites are satisfied, you can build with cmake:
+You also need to have the gflags library installed on your system. On Linux
+systems, gflags can be installed with the following command:
 
 ```
-$ mkdir -p cmake/build
-$ cd cmake/build
-$ cmake -DgRPC_BUILD_TESTS=ON ../..
+sudo apt-get install libgflags-dev
+```
+
+Once the prerequisites are satisfied, you can build the command line tool with
+the command:
+
+```
 $ make grpc_cli
 ```
 
 The main file can be found at
 https://github.com/grpc/grpc/blob/master/test/cpp/util/grpc_cli.cc
 
-## Prerequisites
-
-Most `grpc_cli` commands need the server to support server reflection. See
-guides for
-[Java](https://github.com/grpc/grpc-java/blob/master/documentation/server-reflection-tutorial.md#enable-server-reflection)
-, [C++](https://github.com/grpc/grpc/blob/master/doc/server_reflection_tutorial.md)
-and [Go](https://github.com/grpc/grpc-go/blob/master/Documentation/server-reflection-tutorial.md)
-
-Local proto files can be used as an alternative. See instructions [below](#Call-a-remote-method).
-
 ## Usage
 
-### List services
+### Basic usage
 
-`grpc_cli ls` command lists services and methods exposed at a given port
+Send a rpc to a helloworld server at `localhost:50051`:
 
--   List all the services exposed at a given port
+```
+$ bins/opt/grpc_cli call localhost:50051 SayHello "name: 'world'" \
+    --enable_ssl=false
+```
 
-    ```sh
-    $ grpc_cli ls localhost:50051
-    ```
+On success, the tool will print out
 
-    output:
+```
+Rpc succeeded with OK status
+Response:
+ message: "Hello world"
+```
 
-    ```none
-    helloworld.Greeter
-    grpc.reflection.v1alpha.ServerReflection
-    ```
+The `localhost:50051` part indicates the server you are connecting to. `SayHello` is (part of) the
+gRPC method string. Then `"name: 'world'"` is the text format of the request proto message. We are
+not using ssl here by `--enable_ssl=false`. For information on more flags, look at the comments of `grpc_cli.cc`.
 
-    The `localhost:50051` part indicates the server you are connecting to.
+### Use local proto files
 
--   List one service with details
+If the server does not have the server reflection service, you will need to provide local proto
+files containing the service definition. The tool will try to find request/response types from
+them.
 
-    `grpc_cli ls` command inspects a service given its full name (in the format
-    of \<package\>.\<service\>). It can print information with a long listing
-    format when `-l` flag is set. This flag can be used to get more details
-    about a service.
+```
+$ bins/opt/grpc_cli call localhost:50051 SayHello "name: 'world'" \
+    --protofiles=examples/protos/helloworld.proto --enable_ssl=false
+```
 
-    ```sh
-    $ grpc_cli ls localhost:50051 helloworld.Greeter -l
-    ```
+If the proto files is not under current directory, you can use `--proto_path` to specify a new
+search root.
 
-    `helloworld.Greeter` is full name of the service.
+### Send non-proto rpc
 
-    output:
+For using gRPC with protocols other than probobuf, you will need the exact method name string
+and a file containing the raw bytes to be sent on the wire
 
-    ```proto
-    filename: helloworld.proto
-    package: helloworld;
-    service Greeter {
-      rpc SayHello(helloworld.HelloRequest) returns (helloworld.HelloReply) {}
-    }
-
-    ```
-
-### List methods
-
--   List one method with details
-
-    `grpc_cli ls` command also inspects a method given its full name (in the
-    format of \<package\>.\<service\>.\<method\>).
-
-    ```sh
-    $ grpc_cli ls localhost:50051 helloworld.Greeter.SayHello -l
-    ```
-
-    `helloworld.Greeter.SayHello` is full name of the method.
-
-    output:
-
-    ```proto
-    rpc SayHello(helloworld.HelloRequest) returns (helloworld.HelloReply) {}
-    ```
-
-### Inspect message types
-
-We can use `grpc_cli type` command to inspect request/response types given the
-full name of the type (in the format of \<package\>.\<type\>).
-
--   Get information about the request type
-
-    ```sh
-    $ grpc_cli type localhost:50051 helloworld.HelloRequest
-    ```
-
-    `helloworld.HelloRequest` is the full name of the request type.
-
-    output:
-
-    ```proto
-    message HelloRequest {
-      optional string name = 1;
-    }
-    ```
-
-### Call a remote method
-
-We can send RPCs to a server and get responses using `grpc_cli call` command.
-
--   Call a unary method Send a rpc to a helloworld server at `localhost:50051`:
-
-    ```sh
-    $ grpc_cli call localhost:50051 SayHello "name: 'gRPC CLI'"
-    ```
-
-    output: `sh message: "Hello gRPC CLI"`
-
-    `SayHello` is (part of) the gRPC method string. Then `"name: 'world'"` is
-    the text format of the request proto message. For information on more flags,
-    look at the comments of `grpc_cli.cc`.
-
--   Use local proto files
-
-    If the server does not have the server reflection service, you will need to
-    provide local proto files containing the service definition. The tool will
-    try to find request/response types from them.
-
-    ```sh
-    $ grpc_cli call localhost:50051 SayHello "name: 'world'" \
-      --protofiles=examples/protos/helloworld.proto
-    ```
-
-    If the proto file is not under the current directory, you can use
-    `--proto_path` to specify new search roots
-    (separated by colon on Mac/Linux/Cygwin or semicolon on Windows).
-
-    Note that the tool will always attempt to use the reflection service first,
-    falling back to local proto files if the service is not found. Use
-    `--noremotedb` to avoid attempting to use the reflection service.
-
--   Send non-proto rpc
-
-    For using gRPC with protocols other than protobuf, you will need the exact
-    method name string and a file containing the raw bytes to be sent on the
-    wire.
-
-    ```bash
-    $ grpc_cli call localhost:50051 /helloworld.Greeter/SayHello \
-      --input_binary_file=input.bin \
-      --output_binary_file=output.bin
-    ```
-
-    On success, you will need to read or decode the response from the
-    `output.bin` file.
+```
+$ bins/opt/grpc_cli call localhost:50051 /helloworld.Greeter/SayHello --input_binary_file=input.bin \
+    --output_binary_file=output.bin
+```
+On success, you will need to read or decode the response from the `output.bin` file.

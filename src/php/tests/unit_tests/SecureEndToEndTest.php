@@ -16,9 +16,9 @@
  * limitations under the License.
  *
  */
-class SecureEndToEndTest extends \PHPUnit\Framework\TestCase
+class SecureEndToEndTest extends PHPUnit_Framework_TestCase
 {
-    public function setUp(): void
+    public function setUp()
     {
         $credentials = Grpc\ChannelCredentials::createSsl(
             file_get_contents(dirname(__FILE__).'/../data/ca.pem'));
@@ -34,7 +34,6 @@ class SecureEndToEndTest extends \PHPUnit\Framework\TestCase
         $this->channel = new Grpc\Channel(
             'localhost:'.$this->port,
             [
-            'force_new' => true,
             'grpc.ssl_target_name_override' => $this->host_override,
             'grpc.default_authority' => $this->host_override,
             'credentials' => $credentials,
@@ -42,10 +41,9 @@ class SecureEndToEndTest extends \PHPUnit\Framework\TestCase
         );
     }
 
-    public function tearDown(): void
+    public function tearDown()
     {
         $this->channel->close();
-        unset($this->server);
     }
 
     public function testSimpleRequestBody()
@@ -53,7 +51,7 @@ class SecureEndToEndTest extends \PHPUnit\Framework\TestCase
         $deadline = Grpc\Timeval::infFuture();
         $status_text = 'xyz';
         $call = new Grpc\Call($this->channel,
-                              'phony_method',
+                              'dummy_method',
                               $deadline,
                               $this->host_override);
 
@@ -66,7 +64,7 @@ class SecureEndToEndTest extends \PHPUnit\Framework\TestCase
         $this->assertTrue($event->send_close);
 
         $event = $this->server->requestCall();
-        $this->assertSame('phony_method', $event->method);
+        $this->assertSame('dummy_method', $event->method);
         $server_call = $event->call;
 
         $event = $server_call->startBatch([
@@ -104,7 +102,7 @@ class SecureEndToEndTest extends \PHPUnit\Framework\TestCase
         $req_text = 'message_write_flags_test';
         $status_text = 'xyz';
         $call = new Grpc\Call($this->channel,
-                              'phony_method',
+                              'dummy_method',
                               $deadline,
                               $this->host_override);
 
@@ -119,7 +117,7 @@ class SecureEndToEndTest extends \PHPUnit\Framework\TestCase
         $this->assertTrue($event->send_close);
 
         $event = $this->server->requestCall();
-        $this->assertSame('phony_method', $event->method);
+        $this->assertSame('dummy_method', $event->method);
         $server_call = $event->call;
 
         $event = $server_call->startBatch([
@@ -154,7 +152,7 @@ class SecureEndToEndTest extends \PHPUnit\Framework\TestCase
         $status_text = 'status:client_server_full_response_text';
 
         $call = new Grpc\Call($this->channel,
-                              'phony_method',
+                              'dummy_method',
                               $deadline,
                               $this->host_override);
 
@@ -169,7 +167,7 @@ class SecureEndToEndTest extends \PHPUnit\Framework\TestCase
         $this->assertTrue($event->send_message);
 
         $event = $this->server->requestCall();
-        $this->assertSame('phony_method', $event->method);
+        $this->assertSame('dummy_method', $event->method);
         $server_call = $event->call;
 
         $event = $server_call->startBatch([

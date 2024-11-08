@@ -19,10 +19,6 @@
 #ifndef GRPC_CORE_LIB_CHANNEL_CONTEXT_H
 #define GRPC_CORE_LIB_CHANNEL_CONTEXT_H
 
-#include <grpc/support/port_platform.h>
-
-#include "src/core/lib/promise/context.h"
-
 /// Call object context pointers.
 
 /// Call context is represented as an array of \a grpc_call_context_elements.
@@ -36,28 +32,18 @@ typedef enum {
   /// Value is a \a census_context.
   GRPC_CONTEXT_TRACING,
 
-  /// Value is a CallTracer object.
-  GRPC_CONTEXT_CALL_TRACER,
-
   /// Reserved for traffic_class_context.
   GRPC_CONTEXT_TRAFFIC,
 
-  /// Holds a pointer to ServiceConfigCallData associated with this call.
-  GRPC_CONTEXT_SERVICE_CONFIG_CALL_DATA,
+  /// Value is a \a grpc_grpclb_client_stats.
+  GRPC_GRPCLB_CLIENT_STATS,
 
   GRPC_CONTEXT_COUNT
 } grpc_context_index;
 
-struct grpc_call_context_element {
-  void* value = nullptr;
-  void (*destroy)(void*) = nullptr;
-};
-
-namespace grpc_core {
-// Bind the legacy context array into the new style structure
-// TODO(ctiller): remove as we migrate these contexts to the new system.
-template <>
-struct ContextType<grpc_call_context_element> {};
-}  // namespace grpc_core
+typedef struct {
+  void* value;
+  void (*destroy)(void*);
+} grpc_call_context_element;
 
 #endif /* GRPC_CORE_LIB_CHANNEL_CONTEXT_H */

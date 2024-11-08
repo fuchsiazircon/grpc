@@ -20,7 +20,7 @@
 
 #include <vector>
 
-#include "test/core/util/subprocess.h"
+#include <grpc/support/subprocess.h>
 
 namespace grpc {
 

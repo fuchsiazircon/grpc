@@ -19,27 +19,29 @@
 #ifndef GRPC_CORE_LIB_SECURITY_CREDENTIALS_JWT_JSON_TOKEN_H
 #define GRPC_CORE_LIB_SECURITY_CREDENTIALS_JWT_JSON_TOKEN_H
 
-#include <grpc/support/port_platform.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-#include <openssl/crypto.h>
-
-#include <grpc/impl/codegen/gpr_types.h>
+#include <grpc/slice.h>
+#include <openssl/rsa.h>
 
 #include "src/core/lib/json/json.h"
 
 /* --- Constants. --- */
 
-#define GRPC_JWT_OAUTH2_AUDIENCE "https://oauth2.googleapis.com/token"
+#define GRPC_JWT_OAUTH2_AUDIENCE "https://www.googleapis.com/oauth2/v3/token"
 
 /* --- auth_json_key parsing. --- */
 
-struct grpc_auth_json_key {
+typedef struct {
   const char* type;
   char* private_key_id;
   char* client_id;
   char* client_email;
   RSA* private_key;
-};
+} grpc_auth_json_key;
+
 /* Returns 1 if the object is valid, 0 otherwise. */
 int grpc_auth_json_key_is_valid(const grpc_auth_json_key* json_key);
 
@@ -50,8 +52,7 @@ grpc_auth_json_key grpc_auth_json_key_create_from_string(
 
 /* Creates a json_key object from parsed json. Returns an invalid object if a
    parsing error has been encountered. */
-grpc_auth_json_key grpc_auth_json_key_create_from_json(
-    const grpc_core::Json& json);
+grpc_auth_json_key grpc_auth_json_key_create_from_json(const grpc_json* json);
 
 /* Destructs the object. */
 void grpc_auth_json_key_destruct(grpc_auth_json_key* json_key);
@@ -72,5 +73,9 @@ typedef char* (*grpc_jwt_encode_and_sign_override)(
 /* Set a custom encode_and_sign override for testing. */
 void grpc_jwt_encode_and_sign_set_override(
     grpc_jwt_encode_and_sign_override func);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* GRPC_CORE_LIB_SECURITY_CREDENTIALS_JWT_JSON_TOKEN_H */

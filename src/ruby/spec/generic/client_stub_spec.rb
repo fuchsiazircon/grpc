@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-require 'spec_helper'
+require 'grpc'
 
 Thread.abort_on_exception = true
 
@@ -83,12 +83,7 @@ def sanity_check_values_of_accessors(op_view,
          op_view.deadline.is_a?(Time)).to be(true)
 end
 
-def close_active_server_call(active_server_call)
-  active_server_call.send(:set_input_stream_done)
-  active_server_call.send(:set_output_stream_done)
-end
-
-describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
+describe 'ClientStub' do
   let(:noop) { proc { |x| x } }
 
   before(:each) do
@@ -101,10 +96,7 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
   end
 
   after(:each) do
-    unless @server.nil?
-      @server.shutdown_and_notify(from_relative_time(2))
-      @server.close
-    end
+    @server.close(from_relative_time(2)) unless @server.nil?
   end
 
   describe '#new' do
@@ -236,17 +228,9 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
         th.join
       end
 
-      it 'should receive UNAVAILABLE if call credentials plugin fails' do
+      it 'should receive UNAUTHENTICATED if call credentials plugin fails' do
         server_port = create_secure_test_server
-        server_started_notifier = GRPC::Notifier.new
-        th = Thread.new do
-          @server.start
-          server_started_notifier.notify(nil)
-          # Poll on the server so that the client connection can proceed.
-          # We don't expect the server to actually accept a call though.
-          expect { @server.request_call }.to raise_error(GRPC::Core::CallError)
-        end
-        server_started_notifier.wait
+        th = run_request_response(@sent_msg, @resp, @pass)
 
         certs = load_test_certs
         secure_channel_creds = GRPC::Core::ChannelCredentials.new(
@@ -265,18 +249,17 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
         end
         creds = GRPC::Core::CallCredentials.new(failing_auth)
 
-        unavailable_error_occurred = false
+        unauth_error_occured = false
         begin
           get_response(stub, credentials: creds)
-        rescue GRPC::Unavailable => e
-          unavailable_error_occurred = true
+        rescue GRPC::Unauthenticated => e
+          unauth_error_occured = true
           expect(e.details.include?(error_message)).to be true
         end
-        expect(unavailable_error_occurred).to eq(true)
+        expect(unauth_error_occured).to eq(true)
 
-        @server.shutdown_and_notify(Time.now + 3)
-        th.join
-        @server.close
+        # Kill the server thread so tests can complete
+        th.kill
       end
 
       it 'should raise ArgumentError if metadata contains invalid values' do
@@ -293,7 +276,7 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
 
     describe 'without a call operation' do
       def get_response(stub, credentials: nil)
-        GRPC.logger.info(credentials.inspect)
+        puts credentials.inspect
         stub.request_response(@method, @sent_msg, noop, noop,
                               metadata: @metadata,
                               credentials: credentials)
@@ -304,7 +287,7 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
 
     describe 'via a call operation' do
       after(:each) do
-        # make sure op.wait doesn't freeze, even if there's a bad status
+        # make sure op.wait doesn't hang, even if there's a bad status
         @op.wait
       end
       def get_response(stub, run_start_call_first: false, credentials: nil)
@@ -342,15 +325,13 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
       it 'sends metadata to the server ok when running start_call first' do
         run_op_view_metadata_test(true)
         check_op_view_of_finished_client_call(
-          @op, @server_initial_md, @server_trailing_md
-        ) { |r| GRPC.logger.info(r) }
+          @op, @server_initial_md, @server_trailing_md) { |r| p r }
       end
 
       it 'does not crash when used after the call has been finished' do
         run_op_view_metadata_test(false)
         check_op_view_of_finished_client_call(
-          @op, @server_initial_md, @server_trailing_md
-        ) { |r| GRPC.logger.info(r) }
+          @op, @server_initial_md, @server_trailing_md) { |r| p r }
       end
     end
   end
@@ -406,7 +387,7 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
 
     describe 'via a call operation' do
       after(:each) do
-        # make sure op.wait doesn't freeze, even if there's a bad status
+        # make sure op.wait doesn't hang, even if there's a bad status
         @op.wait
       end
       def get_response(stub, run_start_call_first: false)
@@ -437,15 +418,13 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
       it 'sends metadata to the server ok when running start_call first' do
         run_op_view_metadata_test(true)
         check_op_view_of_finished_client_call(
-          @op, @server_initial_md, @server_trailing_md
-        ) { |r| GRPC.logger.info(r) }
+          @op, @server_initial_md, @server_trailing_md) { |r| p r }
       end
 
       it 'does not crash when used after the call has been finished' do
         run_op_view_metadata_test(false)
         check_op_view_of_finished_client_call(
-          @op, @server_initial_md, @server_trailing_md
-        ) { |r| GRPC.logger.info(r) }
+          @op, @server_initial_md, @server_trailing_md) { |r| p r }
       end
     end
   end
@@ -498,10 +477,30 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
                            /Header values must be of type string or array/)
       end
 
+      def run_server_streamer_against_client_with_unmarshal_error(
+        expected_input, replys)
+        wakey_thread do |notifier|
+          c = expect_server_to_be_invoked(notifier)
+          expect(c.remote_read).to eq(expected_input)
+          begin
+            replys.each { |r| c.remote_send(r) }
+          rescue GRPC::Core::CallError
+            # An attempt to write to the client might fail. This is ok
+            # because the client call is expected to fail when
+            # unmarshalling the first response, and to cancel the call,
+            # and there is a race as for when the server-side call will
+            # start to fail.
+            p 'remote_send failed (allowed because call expected to cancel)'
+          ensure
+            c.send_status(OK, 'OK', true)
+          end
+        end
+      end
+
       it 'the call terminates when there is an unmarshalling error' do
         server_port = create_test_server
         host = "localhost:#{server_port}"
-        th = run_server_streamer_handle_client_cancellation(
+        th = run_server_streamer_against_client_with_unmarshal_error(
           @sent_msg, @replys)
         stub = GRPC::ClientStub.new(host, :this_channel_is_insecure)
 
@@ -526,7 +525,7 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
 
     describe 'via a call operation' do
       after(:each) do
-        @op.wait # make sure wait doesn't freeze
+        @op.wait # make sure wait doesn't hang
       end
       def get_responses(stub, run_start_call_first: false, unmarshal: noop)
         @op = stub.server_streamer(@method, @sent_msg, noop, unmarshal,
@@ -561,7 +560,7 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
         run_op_view_metadata_test(true)
         check_op_view_of_finished_client_call(
           @op, @server_initial_md, @server_trailing_md) do |responses|
-          responses.each { |r| GRPC.logger.info(r) }
+          responses.each { |r| p r }
         end
       end
 
@@ -569,21 +568,8 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
         run_op_view_metadata_test(false)
         check_op_view_of_finished_client_call(
           @op, @server_initial_md, @server_trailing_md) do |responses|
-          responses.each { |r| GRPC.logger.info(r) }
+          responses.each { |r| p r }
         end
-      end
-
-      it 'raises GRPC::Cancelled after the call has been cancelled' do
-        server_port = create_test_server
-        host = "localhost:#{server_port}"
-        th = run_server_streamer_handle_client_cancellation(
-          @sent_msg, @replys)
-        stub = GRPC::ClientStub.new(host, :this_channel_is_insecure)
-        resp = get_responses(stub, run_start_call_first: false)
-        expect(resp.next).to eq('reply_1')
-        @op.cancel
-        expect { resp.next }.to raise_error(GRPC::Cancelled)
-        th.join
       end
     end
   end
@@ -673,7 +659,6 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
           end
           # can't fail since initial metadata already sent
           server_call.send_status(@pass, 'OK', true)
-          close_active_server_call(server_call)
         end
 
         def verify_error_from_write_thread(stub, requests_to_push,
@@ -746,90 +731,6 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
                                                   expected_error_message)
         end
       end
-
-      # Prompted by grpc/github #14853
-      describe 'client-side error handling on bidi streams' do
-        class EnumeratorQueue
-          def initialize(queue)
-            @queue = queue
-          end
-
-          def each
-            loop do
-              msg = @queue.pop
-              break if msg.nil?
-              yield msg
-            end
-          end
-        end
-
-        def run_server_bidi_shutdown_after_one_read
-          @server.start
-          recvd_rpc = @server.request_call
-          recvd_call = recvd_rpc.call
-          server_call = GRPC::ActiveCall.new(
-            recvd_call, noop, noop, INFINITE_FUTURE,
-            metadata_received: true, started: false)
-          expect(server_call.remote_read).to eq('first message')
-          @server.shutdown_and_notify(from_relative_time(0))
-          @server.close
-        end
-
-        it 'receives a grpc status code when writes to a bidi stream fail' do
-          # This test tries to trigger the case when a 'SEND_MESSAGE' op
-          # and subseqeunt 'SEND_CLOSE_FROM_CLIENT' op of a bidi stream fails.
-          # In this case, iteration through the response stream should result
-          # in a grpc status code, and the writer thread should not raise an
-          # exception.
-          server_thread = Thread.new do
-            run_server_bidi_shutdown_after_one_read
-          end
-          stub = GRPC::ClientStub.new(@host, :this_channel_is_insecure)
-          request_queue = Queue.new
-          @sent_msgs = EnumeratorQueue.new(request_queue)
-          responses = get_responses(stub)
-          request_queue.push('first message')
-          # Now wait for the server to shut down.
-          server_thread.join
-          # Sanity check. This test is not interesting if
-          # Thread.abort_on_exception is not set.
-          expect(Thread.abort_on_exception).to be(true)
-          # An attempt to send a second message should fail now that the
-          # server is down.
-          request_queue.push('second message')
-          request_queue.push(nil)
-          expect { responses.next }.to raise_error(GRPC::BadStatus)
-        end
-
-        def run_server_bidi_shutdown_after_one_write
-          @server.start
-          recvd_rpc = @server.request_call
-          recvd_call = recvd_rpc.call
-          server_call = GRPC::ActiveCall.new(
-            recvd_call, noop, noop, INFINITE_FUTURE,
-            metadata_received: true, started: false)
-          server_call.send_initial_metadata
-          server_call.remote_send('message')
-          @server.shutdown_and_notify(from_relative_time(0))
-          @server.close
-        end
-
-        it 'receives a grpc status code when reading from a failed bidi call' do
-          server_thread = Thread.new do
-            run_server_bidi_shutdown_after_one_write
-          end
-          stub = GRPC::ClientStub.new(@host, :this_channel_is_insecure)
-          request_queue = Queue.new
-          @sent_msgs = EnumeratorQueue.new(request_queue)
-          responses = get_responses(stub)
-          expect(responses.next).to eq('message')
-          # Wait for the server to shut down
-          server_thread.join
-          expect { responses.next }.to raise_error(GRPC::BadStatus)
-          # Push a sentinel to allow the writer thread to finish
-          request_queue.push(nil)
-        end
-      end
     end
 
     describe 'without a call operation' do
@@ -845,7 +746,7 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
 
     describe 'via a call operation' do
       after(:each) do
-        @op.wait # make sure wait doesn't freeze
+        @op.wait # make sure wait doesn't hang
       end
       def get_responses(stub, run_start_call_first: false, deadline: nil,
                         marshal_proc: noop)
@@ -879,7 +780,7 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
         run_op_view_metadata_test(true)
         check_op_view_of_finished_client_call(
           @op, @server_initial_md, @server_trailing_md) do |responses|
-          responses.each { |r| GRPC.logger.info(r) }
+          responses.each { |r| p r }
         end
       end
 
@@ -887,57 +788,8 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
         run_op_view_metadata_test(false)
         check_op_view_of_finished_client_call(
           @op, @server_initial_md, @server_trailing_md) do |responses|
-          responses.each { |r| GRPC.logger.info(r) }
+          responses.each { |r| p r }
         end
-      end
-
-      def run_server_bidi_expect_client_to_cancel(wait_for_shutdown_ok_callback)
-        @server.start
-        recvd_rpc = @server.request_call
-        recvd_call = recvd_rpc.call
-        server_call = GRPC::ActiveCall.new(
-          recvd_call, noop, noop, INFINITE_FUTURE,
-          metadata_received: true, started: false)
-        server_call.send_initial_metadata
-        server_call.remote_send('server call received')
-        wait_for_shutdown_ok_callback.call
-        # since the client is cancelling the call,
-        # we should be able to shut down cleanly
-        @server.shutdown_and_notify(nil)
-        @server.close
-      end
-
-      it 'receives a grpc status code when reading from a cancelled bidi call' do
-        # This test tries to trigger a 'RECV_INITIAL_METADATA' and/or
-        # 'RECV_MESSAGE' op failure.
-        # An attempt to read a message might fail; in that case, iteration
-        # through the response stream should still result in a grpc status.
-        server_can_shutdown = false
-        server_can_shutdown_mu = Mutex.new
-        server_can_shutdown_cv = ConditionVariable.new
-        wait_for_shutdown_ok_callback = proc do
-          server_can_shutdown_mu.synchronize do
-            server_can_shutdown_cv.wait(server_can_shutdown_mu) until server_can_shutdown
-          end
-        end
-        server_thread = Thread.new do
-          run_server_bidi_expect_client_to_cancel(wait_for_shutdown_ok_callback)
-        end
-        stub = GRPC::ClientStub.new(@host, :this_channel_is_insecure)
-        request_queue = Queue.new
-        @sent_msgs = EnumeratorQueue.new(request_queue)
-        responses = get_responses(stub)
-        expect(responses.next).to eq('server call received')
-        @op.cancel
-        expect { responses.next }.to raise_error(GRPC::Cancelled)
-        # Now let the server proceed to shut down.
-        server_can_shutdown_mu.synchronize do
-          server_can_shutdown = true
-          server_can_shutdown_cv.broadcast
-        end
-        server_thread.join
-        # Push a sentinel to allow the writer thread to finish
-        request_queue.push(nil)
       end
     end
   end
@@ -957,7 +809,6 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
       replys.each { |r| c.remote_send(r) }
       c.send_status(status, status == @pass ? 'OK' : 'NOK', true,
                     metadata: server_trailing_md)
-      close_active_server_call(c)
     end
   end
 
@@ -968,7 +819,6 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
       expected_inputs.each { |i| expect(c.remote_read).to eq(i) }
       replys.each { |r| c.remote_send(r) }
       c.send_status(status, status == @pass ? 'OK' : 'NOK', true)
-      close_active_server_call(c)
     end
   end
 
@@ -994,7 +844,6 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
       end
       c.send_status(status, status == @pass ? 'OK' : 'NOK', true,
                     metadata: server_trailing_md)
-      close_active_server_call(c)
     end
   end
 
@@ -1013,27 +862,6 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
       c.remote_send(resp)
       c.send_status(status, status == @pass ? 'OK' : 'NOK', true,
                     metadata: server_trailing_md)
-      close_active_server_call(c)
-    end
-  end
-
-  def run_server_streamer_handle_client_cancellation(
-    expected_input, replys)
-    wakey_thread do |notifier|
-      c = expect_server_to_be_invoked(notifier)
-      expect(c.remote_read).to eq(expected_input)
-      begin
-        replys.each { |r| c.remote_send(r) }
-      rescue GRPC::Core::CallError
-        # An attempt to write to the client might fail. This is ok
-        # because the client call is expected to cancel the call,
-        # and there is a race as for when the server-side call will
-        # start to fail.
-        p 'remote_send failed (allowed because call expected to cancel)'
-      ensure
-        c.send_status(OK, 'OK', true)
-        close_active_server_call(c)
-      end
     end
   end
 
@@ -1052,7 +880,6 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
       c.remote_send(resp)
       c.send_status(status, status == @pass ? 'OK' : 'NOK', true,
                     metadata: server_trailing_md)
-      close_active_server_call(c)
     end
   end
 
@@ -1061,12 +888,12 @@ describe 'ClientStub' do  # rubocop:disable Metrics/BlockLength
     secure_credentials = GRPC::Core::ServerCredentials.new(
       nil, [{ private_key: certs[1], cert_chain: certs[2] }], false)
 
-    @server = new_core_server_for_testing(nil)
+    @server = GRPC::Core::Server.new(nil)
     @server.add_http2_port('0.0.0.0:0', secure_credentials)
   end
 
   def create_test_server
-    @server = new_core_server_for_testing(nil)
+    @server = GRPC::Core::Server.new(nil)
     @server.add_http2_port('0.0.0.0:0', :this_port_is_insecure)
   end
 

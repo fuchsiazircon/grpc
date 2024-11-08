@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-require 'spec_helper'
+require 'grpc'
 
 def load_test_certs
   test_root = File.join(File.dirname(__FILE__), 'testdata')
@@ -30,66 +30,51 @@ describe Server do
 
   describe '#start' do
     it 'runs without failing' do
-      blk = proc { new_core_server_for_testing(nil).start }
+      blk = proc { Server.new(nil).start }
       expect(&blk).to_not raise_error
     end
 
     it 'fails if the server is closed' do
-      s = new_core_server_for_testing(nil)
-      s.shutdown_and_notify(nil)
+      s = Server.new(nil)
       s.close
       expect { s.start }.to raise_error(RuntimeError)
     end
   end
 
-  describe '#shutdown_and_notify and #destroy' do
+  describe '#destroy' do
     it 'destroys a server ok' do
       s = start_a_server
-      blk = proc do
-        s.shutdown_and_notify(nil)
-        s.destroy
-      end
+      blk = proc { s.destroy }
       expect(&blk).to_not raise_error
     end
 
     it 'can be called more than once without error' do
       s = start_a_server
       begin
-        blk = proc do
-          s.shutdown_and_notify(nil)
-          s.destroy
-        end
+        blk = proc { s.destroy }
         expect(&blk).to_not raise_error
         blk.call
         expect(&blk).to_not raise_error
       ensure
-        s.shutdown_and_notify(nil)
         s.close
       end
     end
   end
 
-  describe '#shutdown_and_notify and #close' do
+  describe '#close' do
     it 'closes a server ok' do
       s = start_a_server
       begin
-        blk = proc do
-          s.shutdown_and_notify(nil)
-          s.close
-        end
+        blk = proc { s.close }
         expect(&blk).to_not raise_error
       ensure
-        s.shutdown_and_notify(nil)
-        s.close
+        s.close(@cq)
       end
     end
 
     it 'can be called more than once without error' do
       s = start_a_server
-      blk = proc do
-        s.shutdown_and_notify(nil)
-        s.close
-      end
+      blk = proc { s.close }
       expect(&blk).to_not raise_error
       blk.call
       expect(&blk).to_not raise_error
@@ -100,17 +85,15 @@ describe Server do
     describe 'for insecure servers' do
       it 'runs without failing' do
         blk = proc do
-          s = new_core_server_for_testing(nil)
+          s = Server.new(nil)
           s.add_http2_port('localhost:0', :this_port_is_insecure)
-          s.shutdown_and_notify(nil)
           s.close
         end
         expect(&blk).to_not raise_error
       end
 
       it 'fails if the server is closed' do
-        s = new_core_server_for_testing(nil)
-        s.shutdown_and_notify(nil)
+        s = Server.new(nil)
         s.close
         blk = proc do
           s.add_http2_port('localhost:0', :this_port_is_insecure)
@@ -123,41 +106,17 @@ describe Server do
       let(:cert) { create_test_cert }
       it 'runs without failing' do
         blk = proc do
-          s = new_core_server_for_testing(nil)
+          s = Server.new(nil)
           s.add_http2_port('localhost:0', cert)
-          s.shutdown_and_notify(nil)
           s.close
         end
         expect(&blk).to_not raise_error
       end
 
       it 'fails if the server is closed' do
-        s = new_core_server_for_testing(nil)
-        s.shutdown_and_notify(nil)
+        s = Server.new(nil)
         s.close
         blk = proc { s.add_http2_port('localhost:0', cert) }
-        expect(&blk).to raise_error(RuntimeError)
-      end
-    end
-
-    describe 'for xds servers' do
-      let(:cert) { create_test_cert }
-      let(:xds) { GRPC::Core::XdsServerCredentials.new(cert) }
-      it 'runs without failing' do
-        blk = proc do
-          s = new_core_server_for_testing(nil)
-          s.add_http2_port('localhost:0', xds)
-          s.shutdown_and_notify(nil)
-          s.close
-        end
-        expect(&blk).to_not raise_error
-      end
-
-      it 'fails if the server is closed' do
-        s = new_core_server_for_testing(nil)
-        s.shutdown_and_notify(nil)
-        s.close
-        blk = proc { s.add_http2_port('localhost:0', xds) }
         expect(&blk).to raise_error(RuntimeError)
       end
     end
@@ -165,7 +124,7 @@ describe Server do
 
   shared_examples '#new' do
     it 'takes nil channel args' do
-      expect { new_core_server_for_testing(nil) }.to_not raise_error
+      expect { Server.new(nil) }.to_not raise_error
     end
 
     it 'does not take a hash with bad keys as channel args' do
@@ -216,14 +175,14 @@ describe Server do
 
   describe '#new with an insecure channel' do
     def construct_with_args(a)
-      proc { new_core_server_for_testing(a) }
+      proc { Server.new(a) }
     end
 
     it_behaves_like '#new'
   end
 
   def start_a_server
-    s = new_core_server_for_testing(nil)
+    s = Server.new(nil)
     s.add_http2_port('0.0.0.0:0', :this_port_is_insecure)
     s.start
     s

@@ -51,29 +51,23 @@
     // We need a copy, so that it doesn't mutate before it's written at the other end of the pipe.
     value = [value copy];
   }
+  __weak GRXBufferedPipe *weakSelf = self;
   dispatch_async(_writeQueue, ^(void) {
-    @synchronized(self) {
-      if (self->_state == GRXWriterStateFinished) {
-        return;
-      }
-      [self.writeable writeValue:value];
-    }
+    [weakSelf.writeable writeValue:value];
   });
 }
 
 - (void)writesFinishedWithError:(NSError *)errorOrNil {
+  __weak GRXBufferedPipe *weakSelf = self;
   dispatch_async(_writeQueue, ^{
-    if (self->_state == GRXWriterStateFinished) {
-      return;
-    }
-    [self finishWithError:errorOrNil];
+    [weakSelf finishWithError:errorOrNil];
   });
 }
 
 #pragma mark GRXWriter implementation
 
 - (void)setState:(GRXWriterState)newState {
-  @synchronized(self) {
+  @synchronized (self) {
     // Manual transitions are only allowed from the started or paused states.
     if (_state == GRXWriterStateNotStarted || _state == GRXWriterStateFinished) {
       return;
@@ -106,20 +100,20 @@
 }
 
 - (void)startWithWriteable:(id<GRXWriteable>)writeable {
-  @synchronized(self) {
-    self.writeable = writeable;
-    _state = GRXWriterStateStarted;
-  }
+  self.writeable = writeable;
+  _state = GRXWriterStateStarted;
   dispatch_resume(_writeQueue);
 }
 
 - (void)finishWithError:(NSError *)errorOrNil {
   [self.writeable writesFinishedWithError:errorOrNil];
+  self.state = GRXWriterStateFinished;
 }
 
 - (void)dealloc {
   GRXWriterState state = self.state;
-  if (state == GRXWriterStateNotStarted || state == GRXWriterStatePaused) {
+  if (state == GRXWriterStateNotStarted ||
+      state == GRXWriterStatePaused) {
     dispatch_resume(_writeQueue);
   }
 }

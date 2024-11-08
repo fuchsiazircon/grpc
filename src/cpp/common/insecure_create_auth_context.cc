@@ -17,8 +17,8 @@
  */
 #include <memory>
 
-#include <grpc/impl/codegen/grpc_types.h>
-#include <grpcpp/security/auth_context.h>
+#include <grpc++/security/auth_context.h>
+#include <grpc/grpc.h>
 
 namespace grpc {
 

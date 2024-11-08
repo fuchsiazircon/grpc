@@ -19,14 +19,14 @@
 #ifndef TEST_CPP_MICROBENCHMARKS_FULLSTACK_CONTEXT_MUTATORS_H
 #define TEST_CPP_MICROBENCHMARKS_FULLSTACK_CONTEXT_MUTATORS_H
 
+#include <grpc++/channel.h>
+#include <grpc++/create_channel.h>
+#include <grpc++/security/credentials.h>
+#include <grpc++/security/server_credentials.h>
+#include <grpc++/server.h>
+#include <grpc++/server_builder.h>
+#include <grpc++/server_context.h>
 #include <grpc/support/log.h>
-#include <grpcpp/channel.h>
-#include <grpcpp/create_channel.h>
-#include <grpcpp/security/credentials.h>
-#include <grpcpp/security/server_credentials.h>
-#include <grpcpp/server.h>
-#include <grpcpp/server_builder.h>
-#include <grpcpp/server_context.h>
 
 #include "test/cpp/microbenchmarks/helpers.h"
 
@@ -52,25 +52,27 @@ auto MakeVector(size_t length, F f) -> std::vector<decltype(f())> {
 class NoOpMutator {
  public:
   template <class ContextType>
-  explicit NoOpMutator(ContextType* /*context*/) {}
+  NoOpMutator(ContextType* context) {}
 };
 
 template <int length>
 class RandomBinaryMetadata {
  public:
-  static const std::string& Key() { return kKey; }
+  static const grpc::string& Key() { return kKey; }
 
-  static const std::string& Value() { return kValues[rand() % kValues.size()]; }
+  static const grpc::string& Value() {
+    return kValues[rand() % kValues.size()];
+  }
 
  private:
-  static const std::string kKey;
-  static const std::vector<std::string> kValues;
+  static const grpc::string kKey;
+  static const std::vector<grpc::string> kValues;
 
-  static std::string GenerateOneString() {
-    std::string s;
+  static grpc::string GenerateOneString() {
+    grpc::string s;
     s.reserve(length + 1);
     for (int i = 0; i < length; i++) {
-      s += static_cast<char>(rand());
+      s += (char)rand();
     }
     return s;
   }
@@ -79,19 +81,21 @@ class RandomBinaryMetadata {
 template <int length>
 class RandomAsciiMetadata {
  public:
-  static const std::string& Key() { return kKey; }
+  static const grpc::string& Key() { return kKey; }
 
-  static const std::string& Value() { return kValues[rand() % kValues.size()]; }
+  static const grpc::string& Value() {
+    return kValues[rand() % kValues.size()];
+  }
 
  private:
-  static const std::string kKey;
-  static const std::vector<std::string> kValues;
+  static const grpc::string kKey;
+  static const std::vector<grpc::string> kValues;
 
-  static std::string GenerateOneString() {
-    std::string s;
+  static grpc::string GenerateOneString() {
+    grpc::string s;
     s.reserve(length + 1);
     for (int i = 0; i < length; i++) {
-      s += static_cast<char>(rand() % 26 + 'a');
+      s += (char)(rand() % 26 + 'a');
     }
     return s;
   }
@@ -100,7 +104,7 @@ class RandomAsciiMetadata {
 template <class Generator, int kNumKeys>
 class Client_AddMetadata : public NoOpMutator {
  public:
-  explicit Client_AddMetadata(ClientContext* context) : NoOpMutator(context) {
+  Client_AddMetadata(ClientContext* context) : NoOpMutator(context) {
     for (int i = 0; i < kNumKeys; i++) {
       context->AddMetadata(Generator::Key(), Generator::Value());
     }
@@ -110,8 +114,7 @@ class Client_AddMetadata : public NoOpMutator {
 template <class Generator, int kNumKeys>
 class Server_AddInitialMetadata : public NoOpMutator {
  public:
-  explicit Server_AddInitialMetadata(ServerContext* context)
-      : NoOpMutator(context) {
+  Server_AddInitialMetadata(ServerContext* context) : NoOpMutator(context) {
     for (int i = 0; i < kNumKeys; i++) {
       context->AddInitialMetadata(Generator::Key(), Generator::Value());
     }
@@ -121,17 +124,17 @@ class Server_AddInitialMetadata : public NoOpMutator {
 // static initialization
 
 template <int length>
-const std::string RandomBinaryMetadata<length>::kKey = "foo-bin";
+const grpc::string RandomBinaryMetadata<length>::kKey = "foo-bin";
 
 template <int length>
-const std::vector<std::string> RandomBinaryMetadata<length>::kValues =
+const std::vector<grpc::string> RandomBinaryMetadata<length>::kValues =
     MakeVector(kPregenerateKeyCount, GenerateOneString);
 
 template <int length>
-const std::string RandomAsciiMetadata<length>::kKey = "foo";
+const grpc::string RandomAsciiMetadata<length>::kKey = "foo";
 
 template <int length>
-const std::vector<std::string> RandomAsciiMetadata<length>::kValues =
+const std::vector<grpc::string> RandomAsciiMetadata<length>::kValues =
     MakeVector(kPregenerateKeyCount, GenerateOneString);
 
 }  // namespace testing

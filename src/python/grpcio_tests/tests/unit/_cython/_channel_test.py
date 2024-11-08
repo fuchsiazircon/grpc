@@ -12,8 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import threading
 import time
+import threading
 import unittest
 
 from grpc._cython import cygrpc
@@ -21,20 +21,25 @@ from grpc._cython import cygrpc
 from tests.unit.framework.common import test_constants
 
 
-def _channel():
-    return cygrpc.Channel(b'localhost:54321', (), None)
+def _channel_and_completion_queue():
+    channel = cygrpc.Channel(b'localhost:54321', cygrpc.ChannelArgs(()))
+    completion_queue = cygrpc.CompletionQueue()
+    return channel, completion_queue
 
 
-def _connectivity_loop(channel):
+def _connectivity_loop(channel, completion_queue):
     for _ in range(100):
         connectivity = channel.check_connectivity_state(True)
-        channel.watch_connectivity_state(connectivity, time.time() + 0.2)
+        channel.watch_connectivity_state(connectivity,
+                                         cygrpc.Timespec(time.time() + 0.2),
+                                         completion_queue, None)
+        completion_queue.poll(deadline=cygrpc.Timespec(float('+inf')))
 
 
 def _create_loop_destroy():
-    channel = _channel()
-    _connectivity_loop(channel)
-    channel.close(cygrpc.StatusCode.ok, 'Channel close!')
+    channel, completion_queue = _channel_and_completion_queue()
+    _connectivity_loop(channel, completion_queue)
+    completion_queue.shutdown()
 
 
 def _in_parallel(behavior, arguments):
@@ -50,20 +55,12 @@ def _in_parallel(behavior, arguments):
 class ChannelTest(unittest.TestCase):
 
     def test_single_channel_lonely_connectivity(self):
-        channel = _channel()
-        _connectivity_loop(channel)
-        channel.close(cygrpc.StatusCode.ok, 'Channel close!')
+        channel, completion_queue = _channel_and_completion_queue()
+        _in_parallel(_connectivity_loop, (channel, completion_queue,))
+        completion_queue.shutdown()
 
     def test_multiple_channels_lonely_connectivity(self):
         _in_parallel(_create_loop_destroy, ())
-
-    def test_negative_deadline_connectivity(self):
-        channel = _channel()
-        connectivity = channel.check_connectivity_state(True)
-        channel.watch_connectivity_state(connectivity, -3.14)
-        channel.close(cygrpc.StatusCode.ok, 'Channel close!')
-        # NOTE(lidiz) The negative timeout should not trigger SIGABRT.
-        # Bug report: https://github.com/grpc/grpc/issues/18244
 
 
 if __name__ == '__main__':

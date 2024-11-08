@@ -16,12 +16,11 @@
  *
  */
 
+#include "test/core/bad_client/bad_client.h"
+
 #include <string.h>
 
-#include <grpc/grpc.h>
-
 #include "src/core/lib/surface/server.h"
-#include "test/core/bad_client/bad_client.h"
 #include "test/core/end2end/cq_verifier.h"
 
 #define PFX_STR                                                            \
@@ -84,10 +83,10 @@
   "\x10\x0cgrpc-timeout\x02"                                                \
   "5S"
 
-static void* tag(intptr_t t) { return reinterpret_cast<void*>(t); }
+static void* tag(intptr_t t) { return (void*)t; }
 
 static void verifier(grpc_server* server, grpc_completion_queue* cq,
-                     void* /*registered_method*/) {
+                     void* registered_method) {
   grpc_call_error error;
   grpc_call* s;
   grpc_call_details call_details;
@@ -113,8 +112,8 @@ static void verifier(grpc_server* server, grpc_completion_queue* cq,
 }
 
 static void failure_verifier(grpc_server* server, grpc_completion_queue* cq,
-                             void* /*registered_method*/) {
-  while (grpc_core::Server::FromC(server)->HasOpenConnections()) {
+                             void* registered_method) {
+  while (grpc_server_has_open_connections(server)) {
     GPR_ASSERT(grpc_completion_queue_next(
                    cq, grpc_timeout_milliseconds_to_deadline(20), nullptr)
                    .type == GRPC_QUEUE_TIMEOUT);
@@ -122,8 +121,7 @@ static void failure_verifier(grpc_server* server, grpc_completion_queue* cq,
 }
 
 int main(int argc, char** argv) {
-  grpc::testing::TestEnvironment env(&argc, argv);
-  grpc_init();
+  grpc_test_init(argc, argv);
 
   /* basic request: check that things are working */
   GRPC_RUN_BAD_CLIENT_TEST(verifier, nullptr, PFX_STR, 0);
@@ -146,12 +144,11 @@ int main(int argc, char** argv) {
   /* push a window update with bad flags */
   GRPC_RUN_BAD_CLIENT_TEST(failure_verifier, nullptr,
                            PFX_STR "\x00\x00\x00\x08\x10\x00\x00\x00\x01", 0);
-  /* push a window update with bad data (0 is not legal window size increment)
-   */
+  /* push a window update with bad data */
   GRPC_RUN_BAD_CLIENT_TEST(failure_verifier, nullptr,
                            PFX_STR
                            "\x00\x00\x04\x08\x00\x00\x00\x00\x01"
-                           "\x00\x00\x00\x00",
+                           "\xff\xff\xff\xff",
                            0);
   /* push a short goaway */
   GRPC_RUN_BAD_CLIENT_TEST(failure_verifier, nullptr,
@@ -167,6 +164,5 @@ int main(int argc, char** argv) {
   GRPC_RUN_BAD_CLIENT_TEST(failure_verifier, nullptr,
                            PFX_STR "\x00\x00\x00\x03\x10\x00\x00\x00\x01", 0);
 
-  grpc_shutdown();
   return 0;
 }

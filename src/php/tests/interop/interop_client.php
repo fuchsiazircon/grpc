@@ -117,53 +117,6 @@ function performLargeUnary($stub, $fillUsername = false,
 }
 
 /**
- * Run the client_compressed_unary test.
- *
- * @param $stub Stub object that has service methods
- */
-function clientCompressedUnary($stub)
-{
-    $request_len = 271828;
-    $response_len = 314159;
-    $falseBoolValue = new Grpc\Testing\BoolValue(['value' => false]);
-    $trueBoolValue = new Grpc\Testing\BoolValue(['value' => true]);
-    // 1. Probing for compression-checks support
-    $payload = new Grpc\Testing\Payload([
-        'body' => str_repeat("\0", $request_len),
-    ]);
-    $request = new Grpc\Testing\SimpleRequest([
-        'payload' => $payload,
-        'response_size' => $response_len,
-        'expect_compressed' => $trueBoolValue, // lie
-    ]);
-    list($result, $status) = $stub->UnaryCall($request, [], [])->wait();
-    hardAssert(
-        $status->code === GRPC\STATUS_INVALID_ARGUMENT,
-        'Received unexpected UnaryCall status code: ' .
-            $status->code
-    );
-    // 2. with/without compressed message
-    foreach ([true, false] as $compression) {
-        $request->setExpectCompressed($compression ? $trueBoolValue : $falseBoolValue);
-        $metadata = $compression ? [
-            'grpc-internal-encoding-request' => ['gzip'],
-        ] : [];
-        list($result, $status) = $stub->UnaryCall($request, $metadata, [])->wait();
-        hardAssertIfStatusOk($status);
-        hardAssert($result !== null, 'Call returned a null response');
-        $payload = $result->getPayload();
-        hardAssert(
-            strlen($payload->getBody()) === $response_len,
-            'Payload had the wrong length'
-        );
-        hardAssert(
-            $payload->getBody() === str_repeat("\0", $response_len),
-            'Payload had the wrong content'
-        );
-    }
-}
-
-/**
  * Run the service account credentials auth test.
  *
  * @param $stub Stub object that has service methods
@@ -301,68 +254,6 @@ function clientStreaming($stub)
     hardAssertIfStatusOk($status);
     hardAssert($result->getAggregatedPayloadSize() === 74922,
                'aggregated_payload_size was incorrect');
-}
-
-/**
- * Run the client_compressed_streaming test.
- *
- * @param $stub Stub object that has service methods
- */
-function clientCompressedStreaming($stub)
-{
-    $request_len = 27182;
-    $request2_len = 45904;
-    $response_len = 73086;
-    $falseBoolValue = new Grpc\Testing\BoolValue(['value' => false]);
-    $trueBoolValue = new Grpc\Testing\BoolValue(['value' => true]);
-
-    // 1. Probing for compression-checks support
-
-    $payload = new Grpc\Testing\Payload([
-        'body' => str_repeat("\0", $request_len),
-    ]);
-    $request = new Grpc\Testing\StreamingInputCallRequest([
-        'payload' => $payload,
-        'expect_compressed' => $trueBoolValue, // lie
-    ]);
-
-    $call = $stub->StreamingInputCall();
-    $call->write($request);
-    list($result, $status) = $call->wait();
-    hardAssert(
-        $status->code === GRPC\STATUS_INVALID_ARGUMENT,
-        'Received unexpected StreamingInputCall status code: ' .
-            $status->code
-    );
-
-    // 2. write compressed message
-
-    $call = $stub->StreamingInputCall([
-        'grpc-internal-encoding-request' => ['gzip'],
-    ]);
-    $request->setExpectCompressed($trueBoolValue);
-    $call->write($request);
-
-    // 3. write uncompressed message
-
-    $payload2 = new Grpc\Testing\Payload([
-        'body' => str_repeat("\0", $request2_len),
-    ]);
-    $request->setPayload($payload2);
-    $request->setExpectCompressed($falseBoolValue);
-    $call->write($request, [
-        'flags' => 0x02 // GRPC_WRITE_NO_COMPRESS
-    ]);
-
-    // 4. verify response
-
-    list($result, $status) = $call->wait();
-
-    hardAssertIfStatusOk($status);
-    hardAssert(
-        $result->getAggregatedPayloadSize() === $response_len,
-        'aggregated_payload_size was incorrect'
-    );
 }
 
 /**
@@ -609,31 +500,6 @@ function statusCodeAndMessage($stub)
                $status->details);
 }
 
-function specialStatusMessage($stub)
-{
-    $test_code = Grpc\STATUS_UNKNOWN;
-    $test_msg = "\t\ntest with whitespace\r\nand Unicode BMP ☺ and non-BMP 😈\t\n";
-
-    $echo_status = new Grpc\Testing\EchoStatus();
-    $echo_status->setCode($test_code);
-    $echo_status->setMessage($test_msg);
-
-    $request = new Grpc\Testing\SimpleRequest();
-    $request->setResponseStatus($echo_status);
-
-    $call = $stub->UnaryCall($request);
-    list($result, $status) = $call->wait();
-
-    hardAssert(
-        $status->code === $test_code,
-        'Received unexpected UnaryCall status code: ' . $status->code
-    );
-    hardAssert(
-        $status->details === $test_msg,
-        'Received unexpected UnaryCall status details: ' . $status->details
-    );
-}
-
 # NOTE: the stub input to this function is from UnimplementedService
 function unimplementedService($stub)
 {
@@ -664,10 +530,15 @@ function _makeStub($args)
         throw new Exception('Missing argument: --test_case is required');
     }
 
-    $server_address = $args['server_host'].':'.$args['server_port'];
+    if ($args['server_port'] === 443) {
+        $server_address = $args['server_host'];
+    } else {
+        $server_address = $args['server_host'].':'.$args['server_port'];
+    }
+
     $test_case = $args['test_case'];
 
-    $host_override = '';
+    $host_override = 'foo.test.google.fr';
     if (array_key_exists('server_host_override', $args)) {
         $host_override = $args['server_host_override'];
     }
@@ -694,9 +565,7 @@ function _makeStub($args)
             $ssl_credentials = Grpc\ChannelCredentials::createSsl();
         }
         $opts['credentials'] = $ssl_credentials;
-        if (!empty($host_override)) {
-            $opts['grpc.ssl_target_name_override'] = $host_override;
-        }
+        $opts['grpc.ssl_target_name_override'] = $host_override;
     } else {
         $opts['credentials'] = Grpc\ChannelCredentials::createInsecure();
     }
@@ -786,9 +655,6 @@ function interop_main($args, $stub = false)
         case 'status_code_and_message':
             statusCodeAndMessage($stub);
             break;
-        case 'special_status_message':
-            specialStatusMessage($stub);
-            break;
         case 'unimplemented_service':
             unimplementedService($stub);
             break;
@@ -809,12 +675,6 @@ function interop_main($args, $stub = false)
             break;
         case 'per_rpc_creds':
             perRpcCreds($stub, $args);
-            break;
-        case 'client_compressed_unary':
-            clientCompressedUnary($stub);
-            break;
-        case 'client_compressed_streaming':
-            clientCompressedStreaming($stub);
             break;
         default:
             echo "Unsupported test case $test_case\n";

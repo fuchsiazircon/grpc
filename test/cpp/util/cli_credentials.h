@@ -19,8 +19,8 @@
 #ifndef GRPC_TEST_CPP_UTIL_CLI_CREDENTIALS_H
 #define GRPC_TEST_CPP_UTIL_CLI_CREDENTIALS_H
 
-#include <grpcpp/security/credentials.h>
-#include <grpcpp/support/config.h>
+#include <grpc++/security/credentials.h>
+#include <grpc++/support/config.h>
 
 namespace grpc {
 namespace testing {
@@ -28,25 +28,8 @@ namespace testing {
 class CliCredentials {
  public:
   virtual ~CliCredentials() {}
-  std::shared_ptr<grpc::ChannelCredentials> GetCredentials() const;
-  virtual std::string GetCredentialUsage() const;
-  virtual std::string GetSslTargetNameOverride() const;
-
- protected:
-  // Returns the appropriate channel_creds_type value for the set of legacy
-  // flag arguments.
-  virtual std::string GetDefaultChannelCredsType() const;
-  // Returns the appropriate call_creds value for the set of legacy flag
-  // arguments.
-  virtual std::string GetDefaultCallCreds() const;
-  // Returns the base transport channel credentials. Child classes can override
-  // to support additional channel_creds_types unknown to this base class.
-  virtual std::shared_ptr<grpc::ChannelCredentials> GetChannelCredentials()
-      const;
-  // Returns call credentials to composite onto the base transport channel
-  // credentials. Child classes can override to support additional
-  // authentication flags unknown to this base class.
-  virtual std::shared_ptr<grpc::CallCredentials> GetCallCredentials() const;
+  virtual std::shared_ptr<grpc::ChannelCredentials> GetCredentials() const;
+  virtual const grpc::string GetCredentialUsage() const;
 };
 
 }  // namespace testing

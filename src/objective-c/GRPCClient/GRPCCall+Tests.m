@@ -18,30 +18,22 @@
 
 #import "GRPCCall+Tests.h"
 
-#import "private/GRPCCore/GRPCHost.h"
-
-#import "GRPCCallOptions.h"
+#import "private/GRPCHost.h"
 
 @implementation GRPCCall (Tests)
 
 + (void)useTestCertsPath:(NSString *)certsPath
                 testName:(NSString *)testName
                  forHost:(NSString *)host {
-  if (!host) {
-    [NSException raise:NSInvalidArgumentException format:@"host must be provided."];
-  }
-  if (!certsPath) {
-    [NSException raise:NSInvalidArgumentException format:@"certpath be provided."];
-  }
-  if (!testName) {
-    [NSException raise:NSInvalidArgumentException format:@"testname must be provided."];
+  if (!host || !certsPath || !testName) {
+    [NSException raise:NSInvalidArgumentException format:@"host, path and name must be provided."];
   }
   NSError *error = nil;
   NSString *certs = [NSString stringWithContentsOfFile:certsPath
-                                              encoding:NSUTF8StringEncoding
-                                                 error:&error];
+                                                      encoding:NSUTF8StringEncoding
+                                                      error:&error];
   if (error != nil) {
-    [NSException raise:[error localizedDescription] format:@"failed to load certs"];
+      [NSException raise:[error localizedDescription] format:@"failed to load certs"];
   }
 
   GRPCHost *hostConfig = [GRPCHost hostWithAddress:host];
@@ -51,7 +43,7 @@
 
 + (void)useInsecureConnectionsForHost:(NSString *)host {
   GRPCHost *hostConfig = [GRPCHost hostWithAddress:host];
-  hostConfig.transportType = GRPCTransportTypeInsecure;
+  hostConfig.secure = NO;
 }
 
 + (void)resetHostSettings {
