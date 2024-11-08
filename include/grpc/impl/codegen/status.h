@@ -19,8 +19,6 @@
 #ifndef GRPC_IMPL_CODEGEN_STATUS_H
 #define GRPC_IMPL_CODEGEN_STATUS_H
 
-// IWYU pragma: private, include <grpc/status.h>
-
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -130,8 +128,7 @@ typedef enum {
 
   /** The service is currently unavailable.  This is a most likely a
      transient condition and may be corrected by retrying with
-     a backoff. Note that it is not always safe to retry non-idempotent
-     operations.
+     a backoff.
 
      WARNING: Although data MIGHT not have been transmitted when this
      status occurs, there is NOT A GUARANTEE that the server has not seen

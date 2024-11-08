@@ -16,13 +16,23 @@
  *
  */
 
-#include <php.h>
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
-// The include file must place here under <php.h> for fixing compile error.
-// See: https://github.com/grpc/grpc/pull/12360#issuecomment-326484589
+#include <php.h>
+#include <php_ini.h>
+#include <ext/standard/info.h>
+#include <ext/spl/spl_exceptions.h>
+#include "php_grpc.h"
+
+#include <string.h>
+
 #include "byte_buffer.h"
 
+#include <grpc/grpc.h>
 #include <grpc/byte_buffer_reader.h>
+#include <grpc/slice.h>
 
 grpc_byte_buffer *string_to_byte_buffer(char *string, size_t length) {
   grpc_slice slice = grpc_slice_from_copied_buffer(string, length);
@@ -31,26 +41,22 @@ grpc_byte_buffer *string_to_byte_buffer(char *string, size_t length) {
   return buffer;
 }
 
-zend_string* byte_buffer_to_zend_string(grpc_byte_buffer *buffer) {
+void byte_buffer_to_string(grpc_byte_buffer *buffer, char **out_string,
+                           size_t *out_length) {
   grpc_byte_buffer_reader reader;
   if (buffer == NULL || !grpc_byte_buffer_reader_init(&reader, buffer)) {
     /* TODO(dgq): distinguish between the error cases. */
-    return NULL;
+    *out_string = NULL;
+    *out_length = 0;
+    return;
   }
 
-  const size_t length = grpc_byte_buffer_length(reader.buffer_out);
-  zend_string* zstr = zend_string_alloc(length, 0);
+  grpc_slice slice = grpc_byte_buffer_reader_readall(&reader);
+  size_t length = GRPC_SLICE_LENGTH(slice);
+  char *string = ecalloc(length + 1, sizeof(char));
+  memcpy(string, GRPC_SLICE_START_PTR(slice), length);
+  grpc_slice_unref(slice);
 
-  char* buf = ZSTR_VAL(zstr);
-  grpc_slice next;
-  while (grpc_byte_buffer_reader_next(&reader, &next) != 0) {
-    const size_t next_len = GRPC_SLICE_LENGTH(next);
-    memcpy(buf, GRPC_SLICE_START_PTR(next), next_len);
-    buf += next_len;
-    grpc_slice_unref(next);
-  }
-
-  *buf = '\0';
-  
-  return zstr;
+  *out_string = string;
+  *out_length = length;
 }

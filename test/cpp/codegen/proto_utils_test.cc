@@ -16,64 +16,40 @@
  *
  */
 
-#include <gtest/gtest.h>
-
+#include <grpc++/impl/codegen/grpc_library.h>
+#include <grpc++/impl/codegen/proto_utils.h>
+#include <grpc++/impl/grpc_library.h>
 #include <grpc/impl/codegen/byte_buffer.h>
 #include <grpc/slice.h>
-#include <grpcpp/impl/codegen/grpc_library.h>
-#include <grpcpp/impl/codegen/proto_utils.h>
-#include <grpcpp/impl/grpc_library.h>
-
-#include "test/core/util/test_config.h"
+#include <gtest/gtest.h>
 
 namespace grpc {
-
 namespace internal {
 
-// Provide access to ProtoBufferWriter internals.
-class ProtoBufferWriterPeer {
+// Provide access to GrpcBufferWriter internals.
+class GrpcBufferWriterPeer {
  public:
-  explicit ProtoBufferWriterPeer(ProtoBufferWriter* writer) : writer_(writer) {}
+  explicit GrpcBufferWriterPeer(internal::GrpcBufferWriter* writer)
+      : writer_(writer) {}
   bool have_backup() const { return writer_->have_backup_; }
   const grpc_slice& backup_slice() const { return writer_->backup_slice_; }
   const grpc_slice& slice() const { return writer_->slice_; }
 
  private:
-  ProtoBufferWriter* writer_;
+  GrpcBufferWriter* writer_;
 };
 
-// Provide access to ByteBuffer internals.
-class GrpcByteBufferPeer {
- public:
-  explicit GrpcByteBufferPeer(ByteBuffer* bb) : bb_(bb) {}
-  grpc_byte_buffer* c_buffer() { return bb_->c_buffer(); }
-
- private:
-  ByteBuffer* bb_;
-};
-
-class ProtoUtilsTest : public ::testing::Test {
- protected:
-  static void SetUpTestCase() {
-    // Ensure the ProtoBufferWriter internals are initialized.
-    grpc::internal::GrpcLibraryInitializer init;
-    init.summon();
-    grpc::GrpcLibraryCodegen lib;
-    grpc_init();
-  }
-
-  static void TearDownTestCase() { grpc_shutdown(); }
-};
+class ProtoUtilsTest : public ::testing::Test {};
 
 // Regression test for a memory corruption bug where a series of
-// ProtoBufferWriter Next()/Backup() invocations could result in a dangling
+// GrpcBufferWriter Next()/Backup() invocations could result in a dangling
 // pointer returned by Next() due to the interaction between grpc_slice inlining
 // and GRPC_SLICE_START_PTR.
 TEST_F(ProtoUtilsTest, TinyBackupThenNext) {
-  ByteBuffer bp;
+  grpc_byte_buffer* bp;
   const int block_size = 1024;
-  ProtoBufferWriter writer(&bp, block_size, 8192);
-  ProtoBufferWriterPeer peer(&writer);
+  GrpcBufferWriter writer(&bp, block_size, 8192);
+  GrpcBufferWriterPeer peer(&writer);
 
   void* data;
   int size;
@@ -87,14 +63,17 @@ TEST_F(ProtoUtilsTest, TinyBackupThenNext) {
   ASSERT_TRUE(writer.Next(&data, &size));
   EXPECT_TRUE(peer.slice().refcount != nullptr);
   EXPECT_EQ(block_size, size);
+
+  // Cleanup.
+  g_core_codegen_interface->grpc_byte_buffer_destroy(bp);
 }
 
 namespace {
 
 // Set backup_size to 0 to indicate no backup is needed.
 void BufferWriterTest(int block_size, int total_size, int backup_size) {
-  ByteBuffer bb;
-  ProtoBufferWriter writer(&bb, block_size, total_size);
+  grpc_byte_buffer* bp;
+  GrpcBufferWriter writer(&bp, block_size, total_size);
 
   int written_size = 0;
   void* data;
@@ -124,18 +103,17 @@ void BufferWriterTest(int block_size, int total_size, int backup_size) {
       ASSERT_GT(backup_size, 0);
     }
     for (int i = 0; i < write_size; i++) {
-      (static_cast<uint8_t*>(data))[i] = written_size % 128;
+      ((uint8_t*)data)[i] = written_size % 128;
       written_size++;
     }
     if (should_backup) {
       writer.BackUp(backup_size);
     }
   }
-  EXPECT_EQ(bb.Length(), (size_t)total_size);
+  EXPECT_EQ(grpc_byte_buffer_length(bp), (size_t)total_size);
 
   grpc_byte_buffer_reader reader;
-  GrpcByteBufferPeer peer(&bb);
-  grpc_byte_buffer_reader_init(&reader, peer.c_buffer());
+  grpc_byte_buffer_reader_init(&reader, bp);
   int read_bytes = 0;
   while (read_bytes < total_size) {
     grpc_slice s;
@@ -148,49 +126,39 @@ void BufferWriterTest(int block_size, int total_size, int backup_size) {
   }
   EXPECT_EQ(read_bytes, total_size);
   grpc_byte_buffer_reader_destroy(&reader);
+  grpc_byte_buffer_destroy(bp);
 }
 
-class WriterTest : public ::testing::Test {
- protected:
-  static void SetUpTestCase() {
-    grpc::internal::GrpcLibraryInitializer init;
-    init.summon();
-    grpc::GrpcLibraryCodegen lib;
-    // Ensure the ProtoBufferWriter internals are initialized.
-    grpc_init();
-  }
-
-  static void TearDownTestCase() { grpc_shutdown(); }
-};
-
-TEST_F(WriterTest, TinyBlockTinyBackup) {
-  for (int i = 2; i < static_cast<int> GRPC_SLICE_INLINED_SIZE; i++) {
+TEST(WriterTest, TinyBlockTinyBackup) {
+  for (int i = 2; i < (int)GRPC_SLICE_INLINED_SIZE; i++) {
     BufferWriterTest(i, 256, 1);
   }
 }
 
-TEST_F(WriterTest, SmallBlockTinyBackup) { BufferWriterTest(64, 256, 1); }
+TEST(WriterTest, SmallBlockTinyBackup) { BufferWriterTest(64, 256, 1); }
 
-TEST_F(WriterTest, SmallBlockNoBackup) { BufferWriterTest(64, 256, 0); }
+TEST(WriterTest, SmallBlockNoBackup) { BufferWriterTest(64, 256, 0); }
 
-TEST_F(WriterTest, SmallBlockFullBackup) { BufferWriterTest(64, 256, 64); }
+TEST(WriterTest, SmallBlockFullBackup) { BufferWriterTest(64, 256, 64); }
 
-TEST_F(WriterTest, LargeBlockTinyBackup) { BufferWriterTest(4096, 8192, 1); }
+TEST(WriterTest, LargeBlockTinyBackup) { BufferWriterTest(4096, 8192, 1); }
 
-TEST_F(WriterTest, LargeBlockNoBackup) { BufferWriterTest(4096, 8192, 0); }
+TEST(WriterTest, LargeBlockNoBackup) { BufferWriterTest(4096, 8192, 0); }
 
-TEST_F(WriterTest, LargeBlockFullBackup) { BufferWriterTest(4096, 8192, 4096); }
+TEST(WriterTest, LargeBlockFullBackup) { BufferWriterTest(4096, 8192, 4096); }
 
-TEST_F(WriterTest, LargeBlockLargeBackup) {
-  BufferWriterTest(4096, 8192, 4095);
-}
+TEST(WriterTest, LargeBlockLargeBackup) { BufferWriterTest(4096, 8192, 4095); }
 
 }  // namespace
 }  // namespace internal
 }  // namespace grpc
 
 int main(int argc, char** argv) {
-  grpc::testing::TestEnvironment env(&argc, argv);
+  // Ensure the GrpcBufferWriter internals are initialized.
+  grpc::internal::GrpcLibraryInitializer init;
+  init.summon();
+  grpc::GrpcLibraryCodegen lib;
+
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }

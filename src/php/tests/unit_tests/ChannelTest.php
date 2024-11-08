@@ -1,7 +1,7 @@
 <?php
 /*
  *
- * Copyright 2018 gRPC authors.
+ * Copyright 2015 gRPC authors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,13 +17,13 @@
  *
  */
 
-class ChannelTest extends \PHPUnit\Framework\TestCase
+class ChannelTest extends PHPUnit_Framework_TestCase
 {
-    public function setUp(): void
+    public function setUp()
     {
     }
 
-    public function tearDown(): void
+    public function tearDown()
     {
         if (!empty($this->channel)) {
             $this->channel->close();
@@ -32,58 +32,14 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
 
     public function testInsecureCredentials()
     {
-        $this->channel = new Grpc\Channel('localhost:50000',
+        $this->channel = new Grpc\Channel('localhost:0',
             ['credentials' => Grpc\ChannelCredentials::createInsecure()]);
         $this->assertSame('Grpc\Channel', get_class($this->channel));
     }
 
-    public function testConstructorCreateSsl()
-    {
-        $channel = new Grpc\Channel('localhost:50033', 
-            ['credentials' => \Grpc\ChannelCredentials::createSsl()]);
-        $this->assertNotNull($channel);
-    }
-
-    public function testCreateXdsWithSsl()
-    {
-        $xdsCreds = \Grpc\ChannelCredentials::createXds(
-            \Grpc\ChannelCredentials::createSsl()
-        );
-        $this->assertNotNull($xdsCreds);
-    }
-
-    public function disabled_testCreateXdsWithInsecure() {
-        $xdsCreds = \Grpc\ChannelCredentials::createXds(
-            \Grpc\ChannelCredentials::createInsecure()
-        );
-        $this->assertNotNull($xdsCreds);
-    }
-
-    public function testCreateXdsWithNull() {
-        $this->expectException(\InvalidArgumentException::class);
-        $xdsCreds = \Grpc\ChannelCredentials::createXds(null);
-    }
-
-    public function testCreateXdsWithInvalidType()
-    {
-        $expected = $this->logicalOr(
-            // PHP8
-            new \PHPUnit\Framework\Constraint\Exception(\InvalidArgumentException::class),
-            // PHP7
-            new \PHPUnit\Framework\Constraint\Exception(\TypeError::class)
-        );
-        try {
-            $xdsCreds = \Grpc\ChannelCredentials::createXds("invalid-type");
-        } catch (\Throwable $exception) {
-            $this->assertThat($exception, $expected);
-            return;
-        }
-        $this->assertThat(null, $expected);
-    }
-
     public function testGetConnectivityState()
     {
-        $this->channel = new Grpc\Channel('localhost:50001',
+        $this->channel = new Grpc\Channel('localhost:0',
              ['credentials' => Grpc\ChannelCredentials::createInsecure()]);
         $state = $this->channel->getConnectivityState();
         $this->assertEquals(0, $state);
@@ -91,7 +47,7 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
 
     public function testGetConnectivityStateWithInt()
     {
-        $this->channel = new Grpc\Channel('localhost:50002',
+        $this->channel = new Grpc\Channel('localhost:0',
              ['credentials' => Grpc\ChannelCredentials::createInsecure()]);
         $state = $this->channel->getConnectivityState(123);
         $this->assertEquals(0, $state);
@@ -99,7 +55,7 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
 
     public function testGetConnectivityStateWithString()
     {
-        $this->channel = new Grpc\Channel('localhost:50003',
+        $this->channel = new Grpc\Channel('localhost:0',
              ['credentials' => Grpc\ChannelCredentials::createInsecure()]);
         $state = $this->channel->getConnectivityState('hello');
         $this->assertEquals(0, $state);
@@ -107,7 +63,7 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
 
     public function testGetConnectivityStateWithBool()
     {
-        $this->channel = new Grpc\Channel('localhost:50004',
+        $this->channel = new Grpc\Channel('localhost:0',
              ['credentials' => Grpc\ChannelCredentials::createInsecure()]);
         $state = $this->channel->getConnectivityState(true);
         $this->assertEquals(0, $state);
@@ -115,7 +71,7 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
 
     public function testGetTarget()
     {
-        $this->channel = new Grpc\Channel('localhost:50005',
+        $this->channel = new Grpc\Channel('localhost:8888',
              ['credentials' => Grpc\ChannelCredentials::createInsecure()]);
         $target = $this->channel->getTarget();
         $this->assertTrue(is_string($target));
@@ -123,7 +79,7 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
 
     public function testWatchConnectivityState()
     {
-        $this->channel = new Grpc\Channel('localhost:50006',
+        $this->channel = new Grpc\Channel('localhost:0',
              ['credentials' => Grpc\ChannelCredentials::createInsecure()]);
         $now = Grpc\Timeval::now();
         $deadline = $now->add(new Grpc\Timeval(100*1000));  // 100ms
@@ -137,60 +93,74 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
 
     public function testClose()
     {
-        $this->channel = new Grpc\Channel('localhost:50007',
+        $this->channel = new Grpc\Channel('localhost:0',
              ['credentials' => Grpc\ChannelCredentials::createInsecure()]);
         $this->assertNotNull($this->channel);
         $this->channel->close();
     }
 
+    /**
+     * @expectedException InvalidArgumentException
+     */
     public function testInvalidConstructorWithNull()
     {
-        $this->expectException(\InvalidArgumentException::class);
         $this->channel = new Grpc\Channel();
         $this->assertNull($this->channel);
     }
 
+    /**
+     * @expectedException InvalidArgumentException
+     */
     public function testInvalidConstructorWith()
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->channel = new Grpc\Channel('localhost:50008', 'invalid');
+        $this->channel = new Grpc\Channel('localhost:0', 'invalid');
         $this->assertNull($this->channel);
     }
 
+    /**
+     * @expectedException InvalidArgumentException
+     */
     public function testInvalidCredentials()
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->channel = new Grpc\Channel('localhost:50009',
+        $this->channel = new Grpc\Channel('localhost:0',
             ['credentials' => new Grpc\Timeval(100)]);
     }
 
+    /**
+     * @expectedException InvalidArgumentException
+     */
     public function testInvalidOptionsArray()
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->channel = new Grpc\Channel('localhost:50010',
+        $this->channel = new Grpc\Channel('localhost:0',
             ['abc' => []]);
     }
 
+    /**
+     * @expectedException InvalidArgumentException
+     */
     public function testInvalidGetConnectivityStateWithArray()
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->channel = new Grpc\Channel('localhost:50011',
+        $this->channel = new Grpc\Channel('localhost:0',
             ['credentials' => Grpc\ChannelCredentials::createInsecure()]);
         $this->channel->getConnectivityState([]);
     }
 
+    /**
+     * @expectedException InvalidArgumentException
+     */
     public function testInvalidWatchConnectivityState()
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->channel = new Grpc\Channel('localhost:50012',
+        $this->channel = new Grpc\Channel('localhost:0',
             ['credentials' => Grpc\ChannelCredentials::createInsecure()]);
         $this->channel->watchConnectivityState([]);
     }
 
+    /**
+     * @expectedException InvalidArgumentException
+     */
     public function testInvalidWatchConnectivityState2()
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->channel = new Grpc\Channel('localhost:50013',
+        $this->channel = new Grpc\Channel('localhost:0',
             ['credentials' => Grpc\ChannelCredentials::createInsecure()]);
         $this->channel->watchConnectivityState(1, 'hi');
     }
@@ -215,12 +185,10 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
 
     public function testPersistentChannelSameHost()
     {
-        $this->channel1 = new Grpc\Channel('localhost:50014', [
-            "grpc_target_persist_bound" => 3,
-        ]);
+        $this->channel1 = new Grpc\Channel('localhost:1', []);
         // the underlying grpc channel is the same by default
         // when connecting to the same host
-        $this->channel2 = new Grpc\Channel('localhost:50014', []);
+        $this->channel2 = new Grpc\Channel('localhost:1', []);
 
         // both channels should be IDLE
         $state = $this->channel1->getConnectivityState();
@@ -245,10 +213,8 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
     public function testPersistentChannelDifferentHost()
     {
         // two different underlying channels because different hostname
-        $this->channel1 = new Grpc\Channel('localhost:50015', [
-            "grpc_target_persist_bound" => 3,
-        ]);
-        $this->channel2 = new Grpc\Channel('localhost:50016', []);
+        $this->channel1 = new Grpc\Channel('localhost:1', []);
+        $this->channel2 = new Grpc\Channel('localhost:2', []);
 
         // both channels should be IDLE
         $state = $this->channel1->getConnectivityState();
@@ -273,11 +239,8 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
 
     public function testPersistentChannelSameArgs()
     {
-        $this->channel1 = new Grpc\Channel('localhost:50017', [
-          "grpc_target_persist_bound" => 3,
-          "abc" => "def",
-          ]);
-        $this->channel2 = new Grpc\Channel('localhost:50017', ["abc" => "def"]);
+        $this->channel1 = new Grpc\Channel('localhost:1', ["abc" => "def"]);
+        $this->channel2 = new Grpc\Channel('localhost:1', ["abc" => "def"]);
 
         // try to connect on channel1
         $state = $this->channel1->getConnectivityState(true);
@@ -294,10 +257,8 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
 
     public function testPersistentChannelDifferentArgs()
     {
-        $this->channel1 = new Grpc\Channel('localhost:50018', [
-            "grpc_target_persist_bound" => 3,
-          ]);
-        $this->channel2 = new Grpc\Channel('localhost:50018', ["abc" => "def"]);
+        $this->channel1 = new Grpc\Channel('localhost:1', []);
+        $this->channel2 = new Grpc\Channel('localhost:1', ["abc" => "def"]);
 
         // try to connect on channel1
         $state = $this->channel1->getConnectivityState(true);
@@ -312,92 +273,15 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
         $this->channel2->close();
     }
 
-    public function persistentChannelSameChannelCredentialsProvider(): array
+    public function testPersistentChannelSameChannelCredentials()
     {
-        return [
-            [
-                Grpc\ChannelCredentials::createSsl(),
-                Grpc\ChannelCredentials::createSsl(),
-                50301,
-            ],
-            [
-                Grpc\ChannelCredentials::createSsl(
-                    file_get_contents(dirname(__FILE__) . '/../data/ca.pem')
-                ),
-                Grpc\ChannelCredentials::createSsl(
-                    file_get_contents(dirname(__FILE__) . '/../data/ca.pem')
-                ),
-                50302,
-            ],
-            [
-                Grpc\ChannelCredentials::createInSecure(),
-                Grpc\ChannelCredentials::createInSecure(),
-                50303,
-            ],
-            [
-                \Grpc\ChannelCredentials::createXds(
-                    \Grpc\ChannelCredentials::createSsl()
-                ),
-                \Grpc\ChannelCredentials::createXds(
-                    \Grpc\ChannelCredentials::createSsl()
-                ),
-                50304,
-            ],
-            [
-                \Grpc\ChannelCredentials::createXds(
-                    \Grpc\ChannelCredentials::createSsl()
-                ),
-                \Grpc\ChannelCredentials::createXds(
-                    \Grpc\ChannelCredentials::createSsl()
-                ),
-                50305,
-            ],
-            [
-                \Grpc\ChannelCredentials::createXds(
-                    \Grpc\ChannelCredentials::createSsl(
-                        file_get_contents(dirname(__FILE__) . '/../data/ca.pem')
-                    )
-                ),
-                \Grpc\ChannelCredentials::createXds(
-                    \Grpc\ChannelCredentials::createSsl(
-                        file_get_contents(dirname(__FILE__) . '/../data/ca.pem')
-                    )
-                ),
-                50306,
-            ],
-            /*
-            [
-                \Grpc\ChannelCredentials::createXds(
-                    \Grpc\ChannelCredentials::createInSecure()
-                ),
-                \Grpc\ChannelCredentials::createXds(
-                    \Grpc\ChannelCredentials::createInSecure()
-                ),
-                50307,
-            ],
-            */
-        ];
-    }
+        $creds1 = Grpc\ChannelCredentials::createSsl();
+        $creds2 = Grpc\ChannelCredentials::createSsl();
 
-    /**
-     * @dataProvider persistentChannelSameChannelCredentialsProvider
-     */
-    public function testPersistentChannelSameChannelCredentials(
-        $creds1,
-        $creds2,
-        $port
-    ) {
-        $this->channel1 = new Grpc\Channel(
-            'localhost:' . $port,
-            [
-                "credentials" => $creds1,
-                "grpc_target_persist_bound" => 3,
-            ]
-        );
-        $this->channel2 = new Grpc\Channel(
-            'localhost:' . $port,
-            ["credentials" => $creds2]
-        );
+        $this->channel1 = new Grpc\Channel('localhost:1',
+                                           ["credentials" => $creds1]);
+        $this->channel2 = new Grpc\Channel('localhost:1',
+                                           ["credentials" => $creds2]);
 
         // try to connect on channel1
         $state = $this->channel1->getConnectivityState(true);
@@ -412,80 +296,16 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
         $this->channel2->close();
     }
 
-    public function persistentChannelDifferentChannelCredentialsProvider(): array
+    public function testPersistentChannelDifferentChannelCredentials()
     {
-        return [
-            [
-                Grpc\ChannelCredentials::createSsl(),
-                Grpc\ChannelCredentials::createSsl(
-                    file_get_contents(dirname(__FILE__) . '/../data/ca.pem')
-                ),
-                50351,
-            ],
-            [
-                Grpc\ChannelCredentials::createSsl(),
-                Grpc\ChannelCredentials::createInsecure(),
-                50352,
-            ],
-            [
-                \Grpc\ChannelCredentials::createXds(
-                    \Grpc\ChannelCredentials::createSsl()
-                ),
-                \Grpc\ChannelCredentials::createXds(
-                    \Grpc\ChannelCredentials::createSsl(
-                        file_get_contents(dirname(__FILE__) . '/../data/ca.pem')
-                    )
-                ),
-                50353,
-            ],
-            /*
-            [
-                \Grpc\ChannelCredentials::createXds(
-                    \Grpc\ChannelCredentials::createSsl()
-                ),
-                \Grpc\ChannelCredentials::createXds(
-                    \Grpc\ChannelCredentials::createInsecure()
-                ),
-                50354,
-            ],
-            [
-                \Grpc\ChannelCredentials::createInsecure(),
-                \Grpc\ChannelCredentials::createXds(
-                    \Grpc\ChannelCredentials::createInsecure()
-                ),
-                50355,
-            ],
-            */
-            [
-                \Grpc\ChannelCredentials::createSsl(),
-                \Grpc\ChannelCredentials::createXds(
-                    \Grpc\ChannelCredentials::createSsl()
-                ),
-                50356,
-            ],
-        ];
-    }
+        $creds1 = Grpc\ChannelCredentials::createSsl();
+        $creds2 = Grpc\ChannelCredentials::createSsl(
+            file_get_contents(dirname(__FILE__).'/../data/ca.pem'));
 
-    /**
-     * @dataProvider persistentChannelDifferentChannelCredentialsProvider
-     */
-    public function testPersistentChannelDifferentChannelCredentials(
-        $creds1,
-        $creds2,
-        $port
-    ) {
-
-        $this->channel1 = new Grpc\Channel(
-            'localhost:' . $port,
-            [
-                "credentials" => $creds1,
-                "grpc_target_persist_bound" => 3,
-            ]
-        );
-        $this->channel2 = new Grpc\Channel(
-            'localhost:' . $port,
-            ["credentials" => $creds2]
-        );
+        $this->channel1 = new Grpc\Channel('localhost:1',
+                                           ["credentials" => $creds1]);
+        $this->channel2 = new Grpc\Channel('localhost:1',
+                                           ["credentials" => $creds2]);
 
         // try to connect on channel1
         $state = $this->channel1->getConnectivityState(true);
@@ -500,53 +320,82 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
         $this->channel2->close();
     }
 
-    public function testPersistentChannelSharedChannelClose1()
+    public function testPersistentChannelSameChannelCredentialsRootCerts()
+    {
+        $creds1 = Grpc\ChannelCredentials::createSsl(
+            file_get_contents(dirname(__FILE__).'/../data/ca.pem'));
+        $creds2 = Grpc\ChannelCredentials::createSsl(
+            file_get_contents(dirname(__FILE__).'/../data/ca.pem'));
+
+        $this->channel1 = new Grpc\Channel('localhost:1',
+                                           ["credentials" => $creds1]);
+        $this->channel2 = new Grpc\Channel('localhost:1',
+                                           ["credentials" => $creds2]);
+
+        // try to connect on channel1
+        $state = $this->channel1->getConnectivityState(true);
+        $this->waitUntilNotIdle($this->channel1);
+
+        $state = $this->channel1->getConnectivityState();
+        $this->assertConnecting($state);
+        $state = $this->channel2->getConnectivityState();
+        $this->assertConnecting($state);
+
+        $this->channel1->close();
+        $this->channel2->close();
+    }
+
+    public function testPersistentChannelDifferentSecureChannelCredentials()
+    {
+        $creds1 = Grpc\ChannelCredentials::createSsl();
+        $creds2 = Grpc\ChannelCredentials::createInsecure();
+
+        $this->channel1 = new Grpc\Channel('localhost:1',
+                                           ["credentials" => $creds1]);
+        $this->channel2 = new Grpc\Channel('localhost:1',
+                                           ["credentials" => $creds2]);
+
+        // try to connect on channel1
+        $state = $this->channel1->getConnectivityState(true);
+        $this->waitUntilNotIdle($this->channel1);
+
+        $state = $this->channel1->getConnectivityState();
+        $this->assertConnecting($state);
+        $state = $this->channel2->getConnectivityState();
+        $this->assertEquals(GRPC\CHANNEL_IDLE, $state);
+
+        $this->channel1->close();
+        $this->channel2->close();
+    }
+
+    /**
+     * @expectedException RuntimeException
+     */
+    public function testPersistentChannelSharedChannelClose()
     {
         // same underlying channel
-        $this->channel1 = new Grpc\Channel('localhost:50123', [
-            "grpc_target_persist_bound" => 3,
-        ]);
-        $this->channel2 = new Grpc\Channel('localhost:50123', []);
+        $this->channel1 = new Grpc\Channel('localhost:1', []);
+        $this->channel2 = new Grpc\Channel('localhost:1', []);
 
         // close channel1
         $this->channel1->close();
 
-        // channel2 can still be use. We need to exclude the possible that
-        // in testPersistentChannelSharedChannelClose2, the exception is thrown
-        // by channel1.
+        // channel2 is now in SHUTDOWN state
         $state = $this->channel2->getConnectivityState();
-        $this->assertEquals(GRPC\CHANNEL_IDLE, $state);
-    }
+        $this->assertEquals(GRPC\CHANNEL_FATAL_FAILURE, $state);
 
-    public function testPersistentChannelSharedChannelClose2()
-    {
-        $this->expectException(\RuntimeException::class);
-        // same underlying channel
-        $this->channel1 = new Grpc\Channel('localhost:50223', [
-            "grpc_target_persist_bound" => 3,
-        ]);
-        $this->channel2 = new Grpc\Channel('localhost:50223', []);
-
-        // close channel1
-        $this->channel1->close();
-
-        // channel2 can still be use
+        // calling it again will result in an exception because the
+        // channel is already closed
         $state = $this->channel2->getConnectivityState();
-        $this->assertEquals(GRPC\CHANNEL_IDLE, $state);
-
-        // channel 1 is closed
-        $state = $this->channel1->getConnectivityState();
     }
 
     public function testPersistentChannelCreateAfterClose()
     {
-        $this->channel1 = new Grpc\Channel('localhost:50024', [
-            "grpc_target_persist_bound" => 3,
-        ]);
+        $this->channel1 = new Grpc\Channel('localhost:1', []);
 
         $this->channel1->close();
 
-        $this->channel2 = new Grpc\Channel('localhost:50024', []);
+        $this->channel2 = new Grpc\Channel('localhost:1', []);
         $state = $this->channel2->getConnectivityState();
         $this->assertEquals(GRPC\CHANNEL_IDLE, $state);
 
@@ -555,11 +404,9 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
 
     public function testPersistentChannelSharedMoreThanTwo()
     {
-        $this->channel1 = new Grpc\Channel('localhost:50025', [
-            "grpc_target_persist_bound" => 3,
-        ]);
-        $this->channel2 = new Grpc\Channel('localhost:50025', []);
-        $this->channel3 = new Grpc\Channel('localhost:50025', []);
+        $this->channel1 = new Grpc\Channel('localhost:1', []);
+        $this->channel2 = new Grpc\Channel('localhost:1', []);
+        $this->channel3 = new Grpc\Channel('localhost:1', []);
 
         // try to connect on channel1
         $state = $this->channel1->getConnectivityState(true);
@@ -597,12 +444,10 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
         // If a ChannelCredentials object is composed with a
         // CallCredentials object, the underlying grpc channel will
         // always be created new and NOT persisted.
-        $this->channel1 = new Grpc\Channel('localhost:50026',
+        $this->channel1 = new Grpc\Channel('localhost:1',
                                            ["credentials" =>
-                                            $credsWithCallCreds,
-                                            "grpc_target_persist_bound" => 3,
-                                            ]);
-        $this->channel2 = new Grpc\Channel('localhost:50026',
+                                            $credsWithCallCreds]);
+        $this->channel2 = new Grpc\Channel('localhost:1',
                                            ["credentials" =>
                                             $credsWithCallCreds]);
 
@@ -636,13 +481,11 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
         // object is composed with a CallCredentials object, the
         // underlying grpc channel will always be separate and not
         // persisted
-        $this->channel1 = new Grpc\Channel('localhost:50027',
-                                           ["credentials" => $creds1,
-                                            "grpc_target_persist_bound" => 3,
-                                            ]);
-        $this->channel2 = new Grpc\Channel('localhost:50027',
+        $this->channel1 = new Grpc\Channel('localhost:1',
+                                           ["credentials" => $creds1]);
+        $this->channel2 = new Grpc\Channel('localhost:1',
                                            ["credentials" => $creds2]);
-        $this->channel3 = new Grpc\Channel('localhost:50027',
+        $this->channel3 = new Grpc\Channel('localhost:1',
                                            ["credentials" => $creds3]);
 
         // try to connect on channel1
@@ -663,12 +506,10 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
 
     public function testPersistentChannelForceNew()
     {
-        $this->channel1 = new Grpc\Channel('localhost:50028', [
-            "grpc_target_persist_bound" => 2,
-        ]);
+        $this->channel1 = new Grpc\Channel('localhost:1', []);
         // even though all the channel params are the same, channel2
         // has a new and different underlying channel
-        $this->channel2 = new Grpc\Channel('localhost:50028',
+        $this->channel2 = new Grpc\Channel('localhost:1',
                                            ["force_new" => true]);
 
         // try to connect on channel1
@@ -684,20 +525,19 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
         $this->channel2->close();
     }
 
-    public function testPersistentChannelForceNewOldChannelIdle1()
+    public function testPersistentChannelForceNewOldChannelIdle()
     {
 
-        $this->channel1 = new Grpc\Channel('localhost:50029', [
-            "grpc_target_persist_bound" => 2,
-        ]);
-        $this->channel2 = new Grpc\Channel('localhost:50029',
+        $this->channel1 = new Grpc\Channel('localhost:1', []);
+        $this->channel2 = new Grpc\Channel('localhost:1',
                                            ["force_new" => true]);
         // channel3 shares with channel1
-        $this->channel3 = new Grpc\Channel('localhost:50029', []);
+        $this->channel3 = new Grpc\Channel('localhost:1', []);
 
         // try to connect on channel2
         $state = $this->channel2->getConnectivityState(true);
         $this->waitUntilNotIdle($this->channel2);
+
         $state = $this->channel1->getConnectivityState();
         $this->assertEquals(GRPC\CHANNEL_IDLE, $state);
         $state = $this->channel2->getConnectivityState();
@@ -709,82 +549,34 @@ class ChannelTest extends \PHPUnit\Framework\TestCase
         $this->channel2->close();
     }
 
-    public function testPersistentChannelForceNewOldChannelIdle2()
+    /**
+     * @expectedException RuntimeException
+     */
+    public function testPersistentChannelForceNewOldChannelClose()
     {
 
-        $this->channel1 = new Grpc\Channel('localhost:50032', [
-            "grpc_target_persist_bound" => 2,
-        ]);
-        $this->channel2 = new Grpc\Channel('localhost:50032', []);
-
-        // try to connect on channel2
-        $state = $this->channel1->getConnectivityState(true);
-        $this->waitUntilNotIdle($this->channel2);
-        $state = $this->channel1->getConnectivityState();
-        $this->assertConnecting($state);
-        $state = $this->channel2->getConnectivityState();
-        $this->assertConnecting($state);
-
-        $this->channel1->close();
-        $this->channel2->close();
-    }
-
-    public function testPersistentChannelForceNewOldChannelClose1()
-    {
-
-        $this->channel1 = new Grpc\Channel('localhost:50130', [
-            "grpc_target_persist_bound" => 2,
-        ]);
-        $this->channel2 = new Grpc\Channel('localhost:50130',
+        $this->channel1 = new Grpc\Channel('localhost:1', []);
+        $this->channel2 = new Grpc\Channel('localhost:1',
                                            ["force_new" => true]);
         // channel3 shares with channel1
-        $this->channel3 = new Grpc\Channel('localhost:50130', []);
+        $this->channel3 = new Grpc\Channel('localhost:1', []);
 
         $this->channel1->close();
 
         $state = $this->channel2->getConnectivityState();
         $this->assertEquals(GRPC\CHANNEL_IDLE, $state);
 
-        // channel3 is still usable. We need to exclude the possibility that in
-        // testPersistentChannelForceNewOldChannelClose2, the exception is thrown
-        // by channel1 and channel2.
+        // channel3 already closed
         $state = $this->channel3->getConnectivityState();
-        $this->assertEquals(GRPC\CHANNEL_IDLE, $state);
-    }
-
-    public function testPersistentChannelForceNewOldChannelClose2()
-    {
-        $this->expectException(\RuntimeException::class);
-        $this->channel1 = new Grpc\Channel('localhost:50230', [
-            "grpc_target_persist_bound" => 2,
-        ]);
-        $this->channel2 = new Grpc\Channel('localhost:50230',
-          ["force_new" => true]);
-        // channel3 shares with channel1
-        $this->channel3 = new Grpc\Channel('localhost:50230', []);
-
-        $this->channel1->close();
-
-        $state = $this->channel2->getConnectivityState();
-        $this->assertEquals(GRPC\CHANNEL_IDLE, $state);
-
-        // channel3 is still usable
-        $state = $this->channel3->getConnectivityState();
-        $this->assertEquals(GRPC\CHANNEL_IDLE, $state);
-
-        // channel 1 is closed
-        $this->channel1->getConnectivityState();
     }
 
     public function testPersistentChannelForceNewNewChannelClose()
     {
 
-        $this->channel1 = new Grpc\Channel('localhost:50031', [
-            "grpc_target_persist_bound" => 2,
-        ]);
-        $this->channel2 = new Grpc\Channel('localhost:50031',
+        $this->channel1 = new Grpc\Channel('localhost:1', []);
+        $this->channel2 = new Grpc\Channel('localhost:1',
                                            ["force_new" => true]);
-        $this->channel3 = new Grpc\Channel('localhost:50031', []);
+        $this->channel3 = new Grpc\Channel('localhost:1', []);
 
         $this->channel2->close();
 

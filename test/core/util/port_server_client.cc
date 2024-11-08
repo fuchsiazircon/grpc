@@ -17,17 +17,15 @@
  */
 
 #include <grpc/support/port_platform.h>
-
 #include "test/core/util/test_config.h"
 
 #ifdef GRPC_TEST_PICK_PORT
+#include "test/core/util/port_server_client.h"
+
 #include <math.h>
 #include <string.h>
 
-#include "absl/strings/str_format.h"
-
 #include <grpc/grpc.h>
-#include <grpc/grpc_security.h>
 #include <grpc/support/alloc.h>
 #include <grpc/support/log.h>
 #include <grpc/support/string_util.h>
@@ -35,110 +33,113 @@
 #include <grpc/support/time.h>
 
 #include "src/core/lib/http/httpcli.h"
-#include "src/core/lib/security/credentials/credentials.h"
-#include "test/core/util/port_server_client.h"
 
 typedef struct freereq {
-  gpr_mu* mu = nullptr;
-  grpc_polling_entity pops = {};
-  int done = 0;
+  gpr_mu* mu;
+  grpc_polling_entity pops;
+  int done;
 } freereq;
 
-static void destroy_pops_and_shutdown(void* p, grpc_error_handle /*error*/) {
-  grpc_pollset* pollset =
-      grpc_polling_entity_pollset(static_cast<grpc_polling_entity*>(p));
-  grpc_pollset_destroy(pollset);
+static void destroy_pops_and_shutdown(grpc_exec_ctx* exec_ctx, void* p,
+                                      grpc_error* error) {
+  grpc_pollset* pollset = grpc_polling_entity_pollset((grpc_polling_entity*)p);
+  grpc_pollset_destroy(exec_ctx, pollset);
   gpr_free(pollset);
 }
 
-static void freed_port_from_server(void* arg, grpc_error_handle /*error*/) {
-  freereq* pr = static_cast<freereq*>(arg);
+static void freed_port_from_server(grpc_exec_ctx* exec_ctx, void* arg,
+                                   grpc_error* error) {
+  freereq* pr = (freereq*)arg;
   gpr_mu_lock(pr->mu);
   pr->done = 1;
   GRPC_LOG_IF_ERROR(
       "pollset_kick",
-      grpc_pollset_kick(grpc_polling_entity_pollset(&pr->pops), nullptr));
+      grpc_pollset_kick(exec_ctx, grpc_polling_entity_pollset(&pr->pops),
+                        nullptr));
   gpr_mu_unlock(pr->mu);
 }
 
 void grpc_free_port_using_server(int port) {
-  grpc_http_request req;
-  grpc_http_response rsp;
+  grpc_httpcli_context context;
+  grpc_httpcli_request req;
+  grpc_httpcli_response rsp;
   freereq pr;
+  char* path;
+  grpc_exec_ctx exec_ctx = GRPC_EXEC_CTX_INIT;
   grpc_closure* shutdown_closure;
 
   grpc_init();
-  {
-    grpc_core::ExecCtx exec_ctx;
 
-    pr = {};
-    memset(&req, 0, sizeof(req));
-    rsp = {};
+  memset(&pr, 0, sizeof(pr));
+  memset(&req, 0, sizeof(req));
+  memset(&rsp, 0, sizeof(rsp));
 
-    grpc_pollset* pollset =
-        static_cast<grpc_pollset*>(gpr_zalloc(grpc_pollset_size()));
-    grpc_pollset_init(pollset, &pr.mu);
-    pr.pops = grpc_polling_entity_create_from_pollset(pollset);
-    shutdown_closure = GRPC_CLOSURE_CREATE(destroy_pops_and_shutdown, &pr.pops,
-                                           grpc_schedule_on_exec_ctx);
+  grpc_pollset* pollset = (grpc_pollset*)gpr_zalloc(grpc_pollset_size());
+  grpc_pollset_init(pollset, &pr.mu);
+  pr.pops = grpc_polling_entity_create_from_pollset(pollset);
+  shutdown_closure = GRPC_CLOSURE_CREATE(destroy_pops_and_shutdown, &pr.pops,
+                                         grpc_schedule_on_exec_ctx);
 
-    std::string path = absl::StrFormat("/drop/%d", port);
-    auto uri = grpc_core::URI::Create("https", GRPC_PORT_SERVER_ADDRESS, path,
-                                      {} /* query params */, "" /* fragment */);
-    GPR_ASSERT(uri.ok());
-    auto http_request = grpc_core::HttpRequest::Get(
-        std::move(*uri), nullptr /* channel args */, &pr.pops, &req,
-        grpc_core::ExecCtx::Get()->Now() + grpc_core::Duration::Seconds(30),
-        GRPC_CLOSURE_CREATE(freed_port_from_server, &pr,
-                            grpc_schedule_on_exec_ctx),
-        &rsp,
-        grpc_core::RefCountedPtr<grpc_channel_credentials>(
-            grpc_insecure_credentials_create()));
-    http_request->Start();
-    grpc_core::ExecCtx::Get()->Flush();
-    gpr_mu_lock(pr.mu);
-    while (!pr.done) {
-      grpc_pollset_worker* worker = nullptr;
-      if (!GRPC_LOG_IF_ERROR(
-              "pollset_work",
-              grpc_pollset_work(grpc_polling_entity_pollset(&pr.pops), &worker,
-                                grpc_core::ExecCtx::Get()->Now() +
-                                    grpc_core::Duration::Seconds(1)))) {
-        pr.done = 1;
-      }
+  req.host = const_cast<char*>(GRPC_PORT_SERVER_ADDRESS);
+  gpr_asprintf(&path, "/drop/%d", port);
+  req.http.path = path;
+
+  grpc_httpcli_context_init(&context);
+  grpc_resource_quota* resource_quota =
+      grpc_resource_quota_create("port_server_client/free");
+  grpc_httpcli_get(&exec_ctx, &context, &pr.pops, resource_quota, &req,
+                   grpc_exec_ctx_now(&exec_ctx) + 30 * GPR_MS_PER_SEC,
+                   GRPC_CLOSURE_CREATE(freed_port_from_server, &pr,
+                                       grpc_schedule_on_exec_ctx),
+                   &rsp);
+  grpc_resource_quota_unref_internal(&exec_ctx, resource_quota);
+  grpc_exec_ctx_flush(&exec_ctx);
+  gpr_mu_lock(pr.mu);
+  while (!pr.done) {
+    grpc_pollset_worker* worker = nullptr;
+    if (!GRPC_LOG_IF_ERROR(
+            "pollset_work",
+            grpc_pollset_work(&exec_ctx, grpc_polling_entity_pollset(&pr.pops),
+                              &worker,
+                              grpc_exec_ctx_now(&exec_ctx) + GPR_MS_PER_SEC))) {
+      pr.done = 1;
     }
-    gpr_mu_unlock(pr.mu);
-
-    grpc_pollset_shutdown(grpc_polling_entity_pollset(&pr.pops),
-                          shutdown_closure);
-
-    grpc_http_response_destroy(&rsp);
   }
+  gpr_mu_unlock(pr.mu);
+
+  grpc_httpcli_context_destroy(&exec_ctx, &context);
+  grpc_pollset_shutdown(&exec_ctx, grpc_polling_entity_pollset(&pr.pops),
+                        shutdown_closure);
+  grpc_exec_ctx_finish(&exec_ctx);
+  gpr_free(path);
+  grpc_http_response_destroy(&rsp);
+
   grpc_shutdown();
 }
 
 typedef struct portreq {
-  gpr_mu* mu = nullptr;
-  grpc_polling_entity pops = {};
-  int port = 0;
-  int retries = 0;
-  char* server = nullptr;
-  grpc_http_response response = {};
-  grpc_core::OrphanablePtr<grpc_core::HttpRequest> http_request;
+  gpr_mu* mu;
+  grpc_polling_entity pops;
+  int port;
+  int retries;
+  char* server;
+  grpc_httpcli_context* ctx;
+  grpc_httpcli_response response;
 } portreq;
 
-static void got_port_from_server(void* arg, grpc_error_handle error) {
+static void got_port_from_server(grpc_exec_ctx* exec_ctx, void* arg,
+                                 grpc_error* error) {
   size_t i;
   int port = 0;
-  portreq* pr = static_cast<portreq*>(arg);
-  pr->http_request.reset();
+  portreq* pr = (portreq*)arg;
   int failed = 0;
-  grpc_http_response* response = &pr->response;
+  grpc_httpcli_response* response = &pr->response;
 
-  if (!GRPC_ERROR_IS_NONE(error)) {
+  if (error != GRPC_ERROR_NONE) {
     failed = 1;
-    gpr_log(GPR_DEBUG, "failed port pick from server: retrying [%s]",
-            grpc_error_std_string(error).c_str());
+    const char* msg = grpc_error_string(error);
+    gpr_log(GPR_DEBUG, "failed port pick from server: retrying [%s]", msg);
+
   } else if (response->status != 200) {
     failed = 1;
     gpr_log(GPR_DEBUG, "failed port pick from server: status=%d",
@@ -146,14 +147,15 @@ static void got_port_from_server(void* arg, grpc_error_handle error) {
   }
 
   if (failed) {
-    grpc_http_request req;
+    grpc_httpcli_request req;
     memset(&req, 0, sizeof(req));
     if (pr->retries >= 5) {
       gpr_mu_lock(pr->mu);
       pr->port = 0;
       GRPC_LOG_IF_ERROR(
           "pollset_kick",
-          grpc_pollset_kick(grpc_polling_entity_pollset(&pr->pops), nullptr));
+          grpc_pollset_kick(exec_ctx, grpc_polling_entity_pollset(&pr->pops),
+                            nullptr));
       gpr_mu_unlock(pr->mu);
       return;
     }
@@ -161,24 +163,21 @@ static void got_port_from_server(void* arg, grpc_error_handle error) {
     gpr_sleep_until(gpr_time_add(
         gpr_now(GPR_CLOCK_REALTIME),
         gpr_time_from_millis(
-            static_cast<int64_t>(
-                1000.0 * (1 + pow(1.3, pr->retries) * rand() / RAND_MAX)),
+            (int64_t)(1000.0 * (1 + pow(1.3, pr->retries) * rand() / RAND_MAX)),
             GPR_TIMESPAN)));
     pr->retries++;
+    req.host = pr->server;
+    req.http.path = const_cast<char*>("/get");
     grpc_http_response_destroy(&pr->response);
-    pr->response = {};
-    auto uri = grpc_core::URI::Create("http", pr->server, "/get",
-                                      {} /* query params */, "" /* fragment */);
-    GPR_ASSERT(uri.ok());
-    pr->http_request = grpc_core::HttpRequest::Get(
-        std::move(*uri), nullptr /* channel args */, &pr->pops, &req,
-        grpc_core::ExecCtx::Get()->Now() + grpc_core::Duration::Seconds(30),
-        GRPC_CLOSURE_CREATE(got_port_from_server, pr,
-                            grpc_schedule_on_exec_ctx),
-        &pr->response,
-        grpc_core::RefCountedPtr<grpc_channel_credentials>(
-            grpc_insecure_credentials_create()));
-    pr->http_request->Start();
+    memset(&pr->response, 0, sizeof(pr->response));
+    grpc_resource_quota* resource_quota =
+        grpc_resource_quota_create("port_server_client/pick_retry");
+    grpc_httpcli_get(exec_ctx, pr->ctx, &pr->pops, resource_quota, &req,
+                     grpc_exec_ctx_now(exec_ctx) + 30 * GPR_MS_PER_SEC,
+                     GRPC_CLOSURE_CREATE(got_port_from_server, pr,
+                                         grpc_schedule_on_exec_ctx),
+                     &pr->response);
+    grpc_resource_quota_unref_internal(exec_ctx, resource_quota);
     return;
   }
   GPR_ASSERT(response);
@@ -192,60 +191,62 @@ static void got_port_from_server(void* arg, grpc_error_handle error) {
   pr->port = port;
   GRPC_LOG_IF_ERROR(
       "pollset_kick",
-      grpc_pollset_kick(grpc_polling_entity_pollset(&pr->pops), nullptr));
+      grpc_pollset_kick(exec_ctx, grpc_polling_entity_pollset(&pr->pops),
+                        nullptr));
   gpr_mu_unlock(pr->mu);
 }
 
 int grpc_pick_port_using_server(void) {
-  grpc_http_request req;
+  grpc_httpcli_context context;
+  grpc_httpcli_request req;
   portreq pr;
+  grpc_exec_ctx exec_ctx = GRPC_EXEC_CTX_INIT;
   grpc_closure* shutdown_closure;
 
   grpc_init();
-  {
-    grpc_core::ExecCtx exec_ctx;
-    pr = {};
-    memset(&req, 0, sizeof(req));
-    grpc_pollset* pollset =
-        static_cast<grpc_pollset*>(gpr_zalloc(grpc_pollset_size()));
-    grpc_pollset_init(pollset, &pr.mu);
-    pr.pops = grpc_polling_entity_create_from_pollset(pollset);
-    shutdown_closure = GRPC_CLOSURE_CREATE(destroy_pops_and_shutdown, &pr.pops,
-                                           grpc_schedule_on_exec_ctx);
-    pr.port = -1;
-    pr.server = const_cast<char*>(GRPC_PORT_SERVER_ADDRESS);
-    auto uri = grpc_core::URI::Create("http", GRPC_PORT_SERVER_ADDRESS, "/get",
-                                      {} /* query params */, "" /* fragment */);
-    GPR_ASSERT(uri.ok());
-    auto http_request = grpc_core::HttpRequest::Get(
-        std::move(*uri), nullptr /* channel args */, &pr.pops, &req,
-        grpc_core::ExecCtx::Get()->Now() + grpc_core::Duration::Seconds(30),
-        GRPC_CLOSURE_CREATE(got_port_from_server, &pr,
-                            grpc_schedule_on_exec_ctx),
-        &pr.response,
-        grpc_core::RefCountedPtr<grpc_channel_credentials>(
-            grpc_insecure_credentials_create()));
-    http_request->Start();
-    grpc_core::ExecCtx::Get()->Flush();
-    gpr_mu_lock(pr.mu);
-    while (pr.port == -1) {
-      grpc_pollset_worker* worker = nullptr;
-      if (!GRPC_LOG_IF_ERROR(
-              "pollset_work",
-              grpc_pollset_work(grpc_polling_entity_pollset(&pr.pops), &worker,
-                                grpc_core::ExecCtx::Get()->Now() +
-                                    grpc_core::Duration::Seconds(1)))) {
-        pr.port = 0;
-      }
+
+  memset(&pr, 0, sizeof(pr));
+  memset(&req, 0, sizeof(req));
+  grpc_pollset* pollset = (grpc_pollset*)gpr_zalloc(grpc_pollset_size());
+  grpc_pollset_init(pollset, &pr.mu);
+  pr.pops = grpc_polling_entity_create_from_pollset(pollset);
+  shutdown_closure = GRPC_CLOSURE_CREATE(destroy_pops_and_shutdown, &pr.pops,
+                                         grpc_schedule_on_exec_ctx);
+  pr.port = -1;
+  pr.server = const_cast<char*>(GRPC_PORT_SERVER_ADDRESS);
+  pr.ctx = &context;
+
+  req.host = const_cast<char*>(GRPC_PORT_SERVER_ADDRESS);
+  req.http.path = const_cast<char*>("/get");
+
+  grpc_httpcli_context_init(&context);
+  grpc_resource_quota* resource_quota =
+      grpc_resource_quota_create("port_server_client/pick");
+  grpc_httpcli_get(
+      &exec_ctx, &context, &pr.pops, resource_quota, &req,
+      grpc_exec_ctx_now(&exec_ctx) + 30 * GPR_MS_PER_SEC,
+      GRPC_CLOSURE_CREATE(got_port_from_server, &pr, grpc_schedule_on_exec_ctx),
+      &pr.response);
+  grpc_resource_quota_unref_internal(&exec_ctx, resource_quota);
+  grpc_exec_ctx_flush(&exec_ctx);
+  gpr_mu_lock(pr.mu);
+  while (pr.port == -1) {
+    grpc_pollset_worker* worker = nullptr;
+    if (!GRPC_LOG_IF_ERROR(
+            "pollset_work",
+            grpc_pollset_work(&exec_ctx, grpc_polling_entity_pollset(&pr.pops),
+                              &worker,
+                              grpc_exec_ctx_now(&exec_ctx) + GPR_MS_PER_SEC))) {
+      pr.port = 0;
     }
-    gpr_mu_unlock(pr.mu);
-
-    grpc_http_response_destroy(&pr.response);
-    grpc_pollset_shutdown(grpc_polling_entity_pollset(&pr.pops),
-                          shutdown_closure);
-
-    grpc_core::ExecCtx::Get()->Flush();
   }
+  gpr_mu_unlock(pr.mu);
+
+  grpc_http_response_destroy(&pr.response);
+  grpc_httpcli_context_destroy(&exec_ctx, &context);
+  grpc_pollset_shutdown(&exec_ctx, grpc_polling_entity_pollset(&pr.pops),
+                        shutdown_closure);
+  grpc_exec_ctx_finish(&exec_ctx);
   grpc_shutdown();
 
   return pr.port;

@@ -19,8 +19,6 @@
 #ifndef GRPC_IMPL_CODEGEN_FORK_H
 #define GRPC_IMPL_CODEGEN_FORK_H
 
-// IWYU pragma: private, include <grpc/fork.h>
-
 /**
  * gRPC applications should call this before calling fork().  There should be no
  * active gRPC function calls between calling grpc_prefork() and
@@ -39,12 +37,12 @@
  * }
  */
 
-void grpc_prefork(void);
+void grpc_prefork();
 
-void grpc_postfork_parent(void);
+void grpc_postfork_parent();
 
-void grpc_postfork_child(void);
+void grpc_postfork_child();
 
-void grpc_fork_handlers_auto_register(void);
+void grpc_fork_handlers_auto_register();
 
 #endif /* GRPC_IMPL_CODEGEN_FORK_H */

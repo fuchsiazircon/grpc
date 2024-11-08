@@ -16,31 +16,13 @@
 # Builds Java interop server and client in a base image.
 set -e
 
-cp -r /var/local/jenkins/grpc-java /tmp/grpc-java
+mkdir -p /var/local/git
+git clone --recursive --depth 1 /var/local/jenkins/grpc-java /var/local/git/grpc-java
 
 # copy service account keys if available
 cp -r /var/local/jenkins/service_account $HOME || true
 
-pushd /tmp/grpc-java
-# make two attempts; downloads can fail. See https://github.com/grpc/grpc/issues/18892
-./gradlew --no-daemon :grpc-interop-testing:installDist -PskipCodegen=true -PskipAndroid=true || \
-    ./gradlew --no-daemon :grpc-interop-testing:installDist -PskipCodegen=true -PskipAndroid=true
+cd /var/local/git/grpc-java
 
-mkdir -p /var/local/git/grpc-java/
-cp -r --parents -t /var/local/git/grpc-java/ \
-    interop-testing/build/install/ \
-    run-test-client.sh \
-    run-test-server.sh
+./gradlew :grpc-interop-testing:installDist -PskipCodegen=true
 
-popd
-rm -r /tmp/grpc-java
-rm -r "$HOME/.gradle"
-
-# enable extra java logging
-mkdir -p /var/local/grpc_java_logging
-echo "handlers = java.util.logging.ConsoleHandler
-java.util.logging.ConsoleHandler.level = ALL
-.level = FINE
-io.grpc.netty.NettyClientHandler = ALL
-io.grpc.netty.NettyServerHandler = ALL" > /var/local/grpc_java_logging/logconf.txt
-  

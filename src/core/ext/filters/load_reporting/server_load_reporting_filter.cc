@@ -16,279 +16,212 @@
  *
  */
 
-#include <grpc/support/port_platform.h>
+#include <string.h>
+
+#include <grpc/load_reporting.h>
+#include <grpc/support/alloc.h>
+#include <grpc/support/log.h>
+#include <grpc/support/string_util.h>
+#include <grpc/support/sync.h>
 
 #include "src/core/ext/filters/load_reporting/server_load_reporting_filter.h"
-
-#include <limits.h>
-#include <stdint.h>
-
-#include <functional>
-#include <string>
-#include <utility>
-
-#include "absl/container/inlined_vector.h"
-#include "absl/meta/type_traits.h"
-#include "absl/status/status.h"
-#include "absl/strings/ascii.h"
-#include "absl/strings/str_cat.h"
-#include "absl/strings/str_format.h"
-#include "absl/strings/string_view.h"
-#include "absl/types/optional.h"
-#include "opencensus/tags/tag_key.h"
-
-#include <grpc/grpc_security.h>
-#include <grpc/impl/codegen/grpc_types.h>
-#include <grpc/status.h>
-#include <grpc/support/log.h>
-#include <grpc/support/time.h>
-
-#include "src/core/ext/filters/load_reporting/registered_opencensus_objects.h"
-#include "src/core/lib/address_utils/parse_address.h"
-#include "src/core/lib/channel/call_finalization.h"
+#include "src/core/ext/filters/load_reporting/server_load_reporting_plugin.h"
 #include "src/core/lib/channel/channel_args.h"
-#include "src/core/lib/channel/channel_fwd.h"
-#include "src/core/lib/channel/channel_stack.h"
-#include "src/core/lib/channel/channel_stack_builder.h"
-#include "src/core/lib/config/core_configuration.h"
-#include "src/core/lib/iomgr/resolved_address.h"
-#include "src/core/lib/iomgr/sockaddr.h"
-#include "src/core/lib/iomgr/socket_utils.h"
-#include "src/core/lib/promise/context.h"
-#include "src/core/lib/promise/poll.h"
-#include "src/core/lib/promise/promise.h"
-#include "src/core/lib/promise/seq.h"
-#include "src/core/lib/security/context/security_context.h"
-#include "src/core/lib/slice/slice.h"
-#include "src/core/lib/surface/channel_init.h"
-#include "src/core/lib/surface/channel_stack_type.h"
-#include "src/core/lib/transport/metadata_batch.h"
-#include "src/core/lib/uri/uri_parser.h"
-#include "src/cpp/server/load_reporter/constants.h"
+#include "src/core/lib/profiling/timers.h"
+#include "src/core/lib/slice/slice_internal.h"
+#include "src/core/lib/transport/static_metadata.h"
 
-// IWYU pragma: no_include "opencensus/stats/recording.h"
+typedef struct call_data {
+  intptr_t id; /**< an id unique to the call */
+  bool have_trailing_md_string;
+  grpc_slice trailing_md_string;
+  bool have_initial_md_string;
+  grpc_slice initial_md_string;
+  bool have_service_method;
+  grpc_slice service_method;
 
-namespace grpc_core {
+  /* stores the recv_initial_metadata op's ready closure, which we wrap with our
+   * own (on_initial_md_ready) in order to capture the incoming initial metadata
+   * */
+  grpc_closure* ops_recv_initial_metadata_ready;
 
-constexpr char kEncodedIpv4AddressLengthString[] = "08";
-constexpr char kEncodedIpv6AddressLengthString[] = "32";
-constexpr char kEmptyAddressLengthString[] = "00";
+  /* to get notified of the availability of the incoming initial metadata. */
+  grpc_closure on_initial_md_ready;
+  grpc_metadata_batch* recv_initial_metadata;
+} call_data;
 
-absl::StatusOr<ServerLoadReportingFilter> ServerLoadReportingFilter::Create(
-    ChannelArgs channel_args, ChannelFilter::Args) {
-  // Find and record the peer_identity.
-  ServerLoadReportingFilter filter;
-  const auto* auth_context = channel_args.GetObject<grpc_auth_context>();
-  if (auth_context != nullptr &&
-      grpc_auth_context_peer_is_authenticated(auth_context)) {
-    grpc_auth_property_iterator auth_it =
-        grpc_auth_context_peer_identity(auth_context);
-    const grpc_auth_property* auth_property =
-        grpc_auth_property_iterator_next(&auth_it);
-    if (auth_property != nullptr) {
-      filter.peer_identity_ =
-          std::string(auth_property->value, auth_property->value_length);
+typedef struct channel_data {
+  intptr_t id; /**< an id unique to the channel */
+} channel_data;
+
+static void on_initial_md_ready(grpc_exec_ctx* exec_ctx, void* user_data,
+                                grpc_error* err) {
+  grpc_call_element* elem = (grpc_call_element*)user_data;
+  call_data* calld = (call_data*)elem->call_data;
+
+  if (err == GRPC_ERROR_NONE) {
+    if (calld->recv_initial_metadata->idx.named.path != nullptr) {
+      calld->service_method = grpc_slice_ref_internal(
+          GRPC_MDVALUE(calld->recv_initial_metadata->idx.named.path->md));
+      calld->have_service_method = true;
+    } else {
+      err = grpc_error_add_child(
+          err, GRPC_ERROR_CREATE_FROM_STATIC_STRING("Missing :path header"));
     }
-  }
-  return std::move(filter);
-}
-
-namespace {
-std::string GetCensusSafeClientIpString(
-    const ClientMetadataHandle& initial_metadata) {
-  // Find the client URI string.
-  auto client_uri_str = initial_metadata->get(PeerString());
-  if (!client_uri_str.has_value()) {
-    gpr_log(GPR_ERROR,
-            "Unable to extract client URI string (peer string) from gRPC "
-            "metadata.");
-    return "";
-  }
-  absl::StatusOr<URI> client_uri = URI::Parse(*client_uri_str);
-  if (!client_uri.ok()) {
-    gpr_log(GPR_ERROR,
-            "Unable to parse the client URI string (peer string) to a client "
-            "URI. Error: %s",
-            client_uri.status().ToString().c_str());
-    return "";
-  }
-  // Parse the client URI into grpc_resolved_address.
-  grpc_resolved_address resolved_address;
-  bool success = grpc_parse_uri(*client_uri, &resolved_address);
-  if (!success) {
-    gpr_log(GPR_ERROR,
-            "Unable to parse client URI into a grpc_resolved_address.");
-    return "";
-  }
-  // Convert the socket address in the grpc_resolved_address into a hex string
-  // according to the address family.
-  grpc_sockaddr* addr = reinterpret_cast<grpc_sockaddr*>(resolved_address.addr);
-  if (addr->sa_family == GRPC_AF_INET) {
-    grpc_sockaddr_in* addr4 = reinterpret_cast<grpc_sockaddr_in*>(addr);
-    return absl::StrFormat("%08x", grpc_ntohl(addr4->sin_addr.s_addr));
-  } else if (addr->sa_family == GRPC_AF_INET6) {
-    grpc_sockaddr_in6* addr6 = reinterpret_cast<grpc_sockaddr_in6*>(addr);
-    std::string client_ip;
-    client_ip.reserve(32);
-    uint32_t* addr6_next_long = reinterpret_cast<uint32_t*>(&addr6->sin6_addr);
-    for (size_t i = 0; i < 4; ++i) {
-      absl::StrAppendFormat(&client_ip, "%08x", grpc_ntohl(*addr6_next_long++));
+    if (calld->recv_initial_metadata->idx.named.lb_token != nullptr) {
+      calld->initial_md_string = grpc_slice_ref_internal(
+          GRPC_MDVALUE(calld->recv_initial_metadata->idx.named.lb_token->md));
+      calld->have_initial_md_string = true;
+      grpc_metadata_batch_remove(
+          exec_ctx, calld->recv_initial_metadata,
+          calld->recv_initial_metadata->idx.named.lb_token);
     }
-    return client_ip;
   } else {
-    GPR_UNREACHABLE_CODE();
+    GRPC_ERROR_REF(err);
+  }
+  calld->ops_recv_initial_metadata_ready->cb(
+      exec_ctx, calld->ops_recv_initial_metadata_ready->cb_arg, err);
+  GRPC_ERROR_UNREF(err);
+}
+
+/* Constructor for call_data */
+static grpc_error* init_call_elem(grpc_exec_ctx* exec_ctx,
+                                  grpc_call_element* elem,
+                                  const grpc_call_element_args* args) {
+  call_data* calld = (call_data*)elem->call_data;
+  calld->id = (intptr_t)args->call_stack;
+  GRPC_CLOSURE_INIT(&calld->on_initial_md_ready, on_initial_md_ready, elem,
+                    grpc_schedule_on_exec_ctx);
+
+  /* TODO(dgq): do something with the data
+  channel_data *chand = elem->channel_data;
+  grpc_load_reporting_call_data lr_call_data = {GRPC_LR_POINT_CALL_CREATION,
+                                                (intptr_t)chand->id,
+                                                (intptr_t)calld->id,
+                                                NULL,
+                                                NULL,
+                                                NULL,
+                                                NULL};
+  */
+
+  return GRPC_ERROR_NONE;
+}
+
+/* Destructor for call_data */
+static void destroy_call_elem(grpc_exec_ctx* exec_ctx, grpc_call_element* elem,
+                              const grpc_call_final_info* final_info,
+                              grpc_closure* ignored) {
+  call_data* calld = (call_data*)elem->call_data;
+
+  /* TODO(dgq): do something with the data
+  channel_data *chand = elem->channel_data;
+  grpc_load_reporting_call_data lr_call_data = {GRPC_LR_POINT_CALL_DESTRUCTION,
+                                                (intptr_t)chand->id,
+                                                (intptr_t)calld->id,
+                                                final_info,
+                                                calld->initial_md_string,
+                                                calld->trailing_md_string,
+                                                calld->service_method};
+  */
+
+  if (calld->have_initial_md_string) {
+    grpc_slice_unref_internal(exec_ctx, calld->initial_md_string);
+  }
+  if (calld->have_trailing_md_string) {
+    grpc_slice_unref_internal(exec_ctx, calld->trailing_md_string);
+  }
+  if (calld->have_service_method) {
+    grpc_slice_unref_internal(exec_ctx, calld->service_method);
   }
 }
 
-std::string MakeClientIpAndLrToken(
-    absl::string_view lr_token, const ClientMetadataHandle& initial_metadata) {
-  std::string client_ip = GetCensusSafeClientIpString(initial_metadata);
-  absl::string_view prefix;
-  switch (client_ip.length()) {
-    case 0:
-      prefix = kEmptyAddressLengthString;
-      break;
-    case 8:
-      prefix = kEncodedIpv4AddressLengthString;
-      break;
-    case 32:
-      prefix = kEncodedIpv6AddressLengthString;
-      break;
-    default:
-      GPR_UNREACHABLE_CODE();
-  }
-  return absl::StrCat(prefix, client_ip, lr_token);
+/* Constructor for channel_data */
+static grpc_error* init_channel_elem(grpc_exec_ctx* exec_ctx,
+                                     grpc_channel_element* elem,
+                                     grpc_channel_element_args* args) {
+  GPR_ASSERT(!args->is_last);
+
+  channel_data* chand = (channel_data*)elem->channel_data;
+  chand->id = (intptr_t)args->channel_stack;
+
+  /* TODO(dgq): do something with the data
+  grpc_load_reporting_call_data lr_call_data = {GRPC_LR_POINT_CHANNEL_CREATION,
+                                                (intptr_t)chand,
+                                                0,
+                                                NULL,
+                                                NULL,
+                                                NULL,
+                                                NULL};
+                                                */
+
+  return GRPC_ERROR_NONE;
 }
 
-const char* GetStatusTagForStatus(grpc_status_code status) {
-  switch (status) {
-    case GRPC_STATUS_OK:
-      return grpc::load_reporter::kCallStatusOk;
-    case GRPC_STATUS_UNKNOWN:
-    case GRPC_STATUS_DEADLINE_EXCEEDED:
-    case GRPC_STATUS_UNIMPLEMENTED:
-    case GRPC_STATUS_INTERNAL:
-    case GRPC_STATUS_UNAVAILABLE:
-    case GRPC_STATUS_DATA_LOSS:
-      return grpc::load_reporter::kCallStatusServerError;
-    default:
-      return grpc::load_reporter::kCallStatusClientError;
-  }
-}
-}  // namespace
-
-ArenaPromise<ServerMetadataHandle> ServerLoadReportingFilter::MakeCallPromise(
-    CallArgs call_args, NextPromiseFactory next_promise_factory) {
-  // Gather up basic facts about the request
-  Slice service_method;
-  if (const Slice* path =
-          call_args.client_initial_metadata->get_pointer(HttpPathMetadata())) {
-    service_method = path->Ref();
-  }
-  std::string target_host;
-  if (const Slice* authority = call_args.client_initial_metadata->get_pointer(
-          HttpAuthorityMetadata())) {
-    target_host = absl::AsciiStrToLower(authority->as_string_view());
-  }
-  std::string client_ip_and_lr_token;
-  auto lb_token = call_args.client_initial_metadata->Take(LbTokenMetadata())
-                      .value_or(Slice());
-  client_ip_and_lr_token = MakeClientIpAndLrToken(
-      lb_token.as_string_view(), call_args.client_initial_metadata);
-  // Record the beginning of the request
-  opencensus::stats::Record(
-      {{::grpc::load_reporter::MeasureStartCount(), 1}},
-      {{::grpc::load_reporter::TagKeyToken(),
-        {client_ip_and_lr_token.data(), client_ip_and_lr_token.length()}},
-       {::grpc::load_reporter::TagKeyHost(),
-        {target_host.data(), target_host.length()}},
-       {::grpc::load_reporter::TagKeyUserId(),
-        {peer_identity_.data(), peer_identity_.length()}}});
-  // Returned promise runs the rest of the request, then reports costs and
-  // records measurements
-  return ArenaPromise<ServerMetadataHandle>(Seq(
-      // Call down the stack
-      next_promise_factory(std::move(call_args)),
-      // And then record the call result
-      [this, client_ip_and_lr_token,
-       target_host](ServerMetadataHandle trailing_metadata) {
-        const auto& costs = trailing_metadata->Take(LbCostBinMetadata());
-        for (const auto& cost : costs) {
-          opencensus::stats::Record(
-              {{::grpc::load_reporter::MeasureOtherCallMetric(), cost.cost}},
-              {{::grpc::load_reporter::TagKeyToken(),
-                {client_ip_and_lr_token.data(),
-                 client_ip_and_lr_token.length()}},
-               {::grpc::load_reporter::TagKeyHost(),
-                {target_host.data(), target_host.length()}},
-               {::grpc::load_reporter::TagKeyUserId(),
-                {peer_identity_.data(), peer_identity_.length()}},
-               {::grpc::load_reporter::TagKeyMetricName(),
-                {cost.name.data(), cost.name.length()}}});
-        }
-        GetContext<CallFinalization>()->Add([this, client_ip_and_lr_token,
-                                             target_host](
-                                                const grpc_call_final_info*
-                                                    final_info) {
-          if (final_info == nullptr) return;
-          // After the last bytes have been placed on the wire we record
-          // final measurements
-          opencensus::stats::Record(
-              {{::grpc::load_reporter::MeasureEndCount(), 1},
-               {::grpc::load_reporter::MeasureEndBytesSent(),
-                final_info->stats.transport_stream_stats.outgoing.data_bytes},
-               {::grpc::load_reporter::MeasureEndBytesReceived(),
-                final_info->stats.transport_stream_stats.incoming.data_bytes},
-               {::grpc::load_reporter::MeasureEndLatencyMs(),
-                gpr_time_to_millis(final_info->stats.latency)}},
-              {{::grpc::load_reporter::TagKeyToken(),
-                {client_ip_and_lr_token.data(),
-                 client_ip_and_lr_token.length()}},
-               {::grpc::load_reporter::TagKeyHost(),
-                {target_host.data(), target_host.length()}},
-               {::grpc::load_reporter::TagKeyUserId(),
-                {peer_identity_.data(), peer_identity_.length()}},
-               {::grpc::load_reporter::TagKeyStatus(),
-                GetStatusTagForStatus(final_info->final_status)}});
-        });
-        return Immediate(std::move(trailing_metadata));
-      }));
+/* Destructor for channel data */
+static void destroy_channel_elem(grpc_exec_ctx* exec_ctx,
+                                 grpc_channel_element* elem) {
+  /* TODO(dgq): do something with the data
+  channel_data *chand = elem->channel_data;
+  grpc_load_reporting_call_data lr_call_data = {
+      GRPC_LR_POINT_CHANNEL_DESTRUCTION,
+      (intptr_t)chand->id,
+      0,
+      NULL,
+      NULL,
+      NULL,
+      NULL};
+  */
 }
 
-namespace {
-bool MaybeAddServerLoadReportingFilter(const ChannelArgs& args) {
-  return args.GetBool(GRPC_ARG_ENABLE_LOAD_REPORTING).value_or(false);
+static grpc_filtered_mdelem lr_trailing_md_filter(grpc_exec_ctx* exec_ctx,
+                                                  void* user_data,
+                                                  grpc_mdelem md) {
+  grpc_call_element* elem = (grpc_call_element*)user_data;
+  call_data* calld = (call_data*)elem->call_data;
+  if (grpc_slice_eq(GRPC_MDKEY(md), GRPC_MDSTR_LB_COST_BIN)) {
+    calld->trailing_md_string = GRPC_MDVALUE(md);
+    return GRPC_FILTERED_REMOVE();
+  }
+  return GRPC_FILTERED_MDELEM(md);
 }
 
-const grpc_channel_filter kFilter =
-    MakePromiseBasedFilter<ServerLoadReportingFilter, FilterEndpoint::kServer>(
-        "server_load_reporting");
-}  // namespace
+static void lr_start_transport_stream_op_batch(
+    grpc_exec_ctx* exec_ctx, grpc_call_element* elem,
+    grpc_transport_stream_op_batch* op) {
+  GPR_TIMER_BEGIN("lr_start_transport_stream_op_batch", 0);
+  call_data* calld = (call_data*)elem->call_data;
 
-// TODO(juanlishen): We should register the filter during grpc initialization
-// time once OpenCensus is compatible with our build system. For now, we force
-// registration of the server load reporting filter at static initialization
-// time if we build with the filter target.
-struct ServerLoadReportingFilterStaticRegistrar {
-  ServerLoadReportingFilterStaticRegistrar() {
-    CoreConfiguration::RegisterBuilder([](CoreConfiguration::Builder* builder) {
-      // Access measures to ensure they are initialized. Otherwise, we can't
-      // create any valid view before the first RPC.
-      grpc::load_reporter::MeasureStartCount();
-      grpc::load_reporter::MeasureEndCount();
-      grpc::load_reporter::MeasureEndBytesSent();
-      grpc::load_reporter::MeasureEndBytesReceived();
-      grpc::load_reporter::MeasureEndLatencyMs();
-      grpc::load_reporter::MeasureOtherCallMetric();
-      builder->channel_init()->RegisterStage(
-          GRPC_SERVER_CHANNEL, INT_MAX, [](ChannelStackBuilder* cs_builder) {
-            if (MaybeAddServerLoadReportingFilter(cs_builder->channel_args())) {
-              cs_builder->PrependFilter(&kFilter);
-            }
-            return true;
-          });
-    });
+  if (op->recv_initial_metadata) {
+    /* substitute our callback for the higher callback */
+    calld->recv_initial_metadata =
+        op->payload->recv_initial_metadata.recv_initial_metadata;
+    calld->ops_recv_initial_metadata_ready =
+        op->payload->recv_initial_metadata.recv_initial_metadata_ready;
+    op->payload->recv_initial_metadata.recv_initial_metadata_ready =
+        &calld->on_initial_md_ready;
+  } else if (op->send_trailing_metadata) {
+    GRPC_LOG_IF_ERROR(
+        "grpc_metadata_batch_filter",
+        grpc_metadata_batch_filter(
+            exec_ctx,
+            op->payload->send_trailing_metadata.send_trailing_metadata,
+            lr_trailing_md_filter, elem,
+            "LR trailing metadata filtering error"));
   }
-} server_load_reporting_filter_static_registrar;
+  grpc_call_next_op(exec_ctx, elem, op);
 
-}  // namespace grpc_core
+  GPR_TIMER_END("lr_start_transport_stream_op_batch", 0);
+}
+
+const grpc_channel_filter grpc_server_load_reporting_filter = {
+    lr_start_transport_stream_op_batch,
+    grpc_channel_next_op,
+    sizeof(call_data),
+    init_call_elem,
+    grpc_call_stack_ignore_set_pollset_or_pollset_set,
+    destroy_call_elem,
+    sizeof(channel_data),
+    init_channel_elem,
+    destroy_channel_elem,
+    grpc_channel_next_get_info,
+    "load_reporting"};

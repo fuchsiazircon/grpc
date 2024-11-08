@@ -24,17 +24,18 @@
 #include <thread>
 #include <vector>
 
+#include <grpc++/channel.h>
+#include <grpc++/client_context.h>
+#include <grpc++/server.h>
+#include <grpc++/server_builder.h>
 #include <grpc/grpc.h>
 #include <grpc/support/alloc.h>
+#include <grpc/support/host_port.h>
 #include <grpc/support/log.h>
 #include <grpc/support/time.h>
-#include <grpcpp/channel.h>
-#include <grpcpp/client_context.h>
-#include <grpcpp/server.h>
-#include <grpcpp/server_builder.h>
 
 #include "src/core/lib/profiling/timers.h"
-#include "src/proto/grpc/testing/benchmark_service.grpc.pb.h"
+#include "src/proto/grpc/testing/services.grpc.pb.h"
 #include "test/cpp/qps/client.h"
 #include "test/cpp/qps/interarrival.h"
 #include "test/cpp/qps/usage_timer.h"
@@ -43,14 +44,14 @@ namespace grpc {
 namespace testing {
 
 static std::unique_ptr<BenchmarkService::Stub> BenchmarkStubCreator(
-    const std::shared_ptr<Channel>& ch) {
+    std::shared_ptr<Channel> ch) {
   return BenchmarkService::NewStub(ch);
 }
 
 class SynchronousClient
     : public ClientImpl<BenchmarkService::Stub, SimpleRequest> {
  public:
-  explicit SynchronousClient(const ClientConfig& config)
+  SynchronousClient(const ClientConfig& config)
       : ClientImpl<BenchmarkService::Stub, SimpleRequest>(
             config, BenchmarkStubCreator) {
     num_threads_ =
@@ -59,20 +60,21 @@ class SynchronousClient
     SetupLoadTest(config, num_threads_);
   }
 
-  ~SynchronousClient() override {}
+  virtual ~SynchronousClient(){};
 
-  virtual bool InitThreadFuncImpl(size_t thread_idx) = 0;
+  virtual void InitThreadFuncImpl(size_t thread_idx) = 0;
   virtual bool ThreadFuncImpl(HistogramEntry* entry, size_t thread_idx) = 0;
 
   void ThreadFunc(size_t thread_idx, Thread* t) override {
-    if (!InitThreadFuncImpl(thread_idx)) {
-      return;
-    }
+    InitThreadFuncImpl(thread_idx);
     for (;;) {
       // run the loop body
       HistogramEntry entry;
       const bool thread_still_ok = ThreadFuncImpl(&entry, thread_idx);
       t->UpdateHistogram(&entry);
+      if (!thread_still_ok) {
+        gpr_log(GPR_ERROR, "Finishing client thread due to RPC error");
+      }
       if (!thread_still_ok || ThreadCompleted()) {
         return;
       }
@@ -107,17 +109,20 @@ class SynchronousClient
 
   size_t num_threads_;
   std::vector<SimpleResponse> responses_;
+
+ private:
+  void DestroyMultithreading() override final { EndThreads(); }
 };
 
 class SynchronousUnaryClient final : public SynchronousClient {
  public:
-  explicit SynchronousUnaryClient(const ClientConfig& config)
+  SynchronousUnaryClient(const ClientConfig& config)
       : SynchronousClient(config) {
     StartThreads(num_threads_);
   }
-  ~SynchronousUnaryClient() override {}
+  ~SynchronousUnaryClient() {}
 
-  bool InitThreadFuncImpl(size_t /*thread_idx*/) override { return true; }
+  void InitThreadFuncImpl(size_t thread_idx) override {}
 
   bool ThreadFuncImpl(HistogramEntry* entry, size_t thread_idx) override {
     if (!WaitToIssue(thread_idx)) {
@@ -135,70 +140,29 @@ class SynchronousUnaryClient final : public SynchronousClient {
     entry->set_status(s.error_code());
     return true;
   }
-
- private:
-  void DestroyMultithreading() final { EndThreads(); }
 };
 
 template <class StreamType>
 class SynchronousStreamingClient : public SynchronousClient {
  public:
-  explicit SynchronousStreamingClient(const ClientConfig& config)
+  SynchronousStreamingClient(const ClientConfig& config)
       : SynchronousClient(config),
         context_(num_threads_),
         stream_(num_threads_),
-        stream_mu_(num_threads_),
-        shutdown_(num_threads_),
         messages_per_stream_(config.messages_per_stream()),
         messages_issued_(num_threads_) {
     StartThreads(num_threads_);
   }
-  ~SynchronousStreamingClient() override {
-    CleanupAllStreams([this](size_t thread_idx) {
-      // Don't log any kind of error since we may have canceled this
-      stream_[thread_idx]->Finish().IgnoreError();
-    });
-  }
-
- protected:
-  std::vector<grpc::ClientContext> context_;
-  std::vector<std::unique_ptr<StreamType>> stream_;
-  // stream_mu_ is only needed when changing an element of stream_ or context_
-  std::vector<std::mutex> stream_mu_;
-  // use struct Bool rather than bool because vector<bool> is not concurrent
-  struct Bool {
-    bool val;
-    Bool() : val(false) {}
-  };
-  std::vector<Bool> shutdown_;
-  const int messages_per_stream_;
-  std::vector<int> messages_issued_;
-
-  void FinishStream(HistogramEntry* entry, size_t thread_idx) {
-    Status s = stream_[thread_idx]->Finish();
-    // don't set the value since the stream is failed and shouldn't be timed
-    entry->set_status(s.error_code());
-    if (!s.ok()) {
-      std::lock_guard<std::mutex> l(stream_mu_[thread_idx]);
-      if (!shutdown_[thread_idx].val) {
-        gpr_log(GPR_ERROR, "Stream %" PRIuPTR " received an error %s",
-                thread_idx, s.error_message().c_str());
-      }
-    }
-    // Lock the stream_mu_ now because the client context could change
-    std::lock_guard<std::mutex> l(stream_mu_[thread_idx]);
-    context_[thread_idx].~ClientContext();
-    new (&context_[thread_idx]) ClientContext();
-  }
-
-  void CleanupAllStreams(const std::function<void(size_t)>& cleaner) {
+  virtual ~SynchronousStreamingClient() {
     std::vector<std::thread> cleanup_threads;
     for (size_t i = 0; i < num_threads_; i++) {
-      cleanup_threads.emplace_back([this, i, cleaner] {
-        std::lock_guard<std::mutex> l(stream_mu_[i]);
-        shutdown_[i].val = true;
-        if (stream_[i]) {
-          cleaner(i);
+      cleanup_threads.emplace_back([this, i]() {
+        auto stream = &stream_[i];
+        if (*stream) {
+          // forcibly cancel the streams, then finish
+          context_[i].TryCancel();
+          (*stream)->Finish().IgnoreError();
+          // don't log any error message on !ok since this was canceled
         }
       });
     }
@@ -207,11 +171,22 @@ class SynchronousStreamingClient : public SynchronousClient {
     }
   }
 
- private:
-  void DestroyMultithreading() final {
-    CleanupAllStreams(
-        [this](size_t thread_idx) { context_[thread_idx].TryCancel(); });
-    EndThreads();
+ protected:
+  std::vector<grpc::ClientContext> context_;
+  std::vector<std::unique_ptr<StreamType>> stream_;
+  const int messages_per_stream_;
+  std::vector<int> messages_issued_;
+
+  void FinishStream(HistogramEntry* entry, size_t thread_idx) {
+    Status s = stream_[thread_idx]->Finish();
+    // don't set the value since the stream is failed and shouldn't be timed
+    entry->set_status(s.error_code());
+    if (!s.ok()) {
+      gpr_log(GPR_ERROR, "Stream %" PRIuPTR " received an error %s", thread_idx,
+              s.error_message().c_str());
+    }
+    context_[thread_idx].~ClientContext();
+    new (&context_[thread_idx]) ClientContext();
   }
 };
 
@@ -219,24 +194,27 @@ class SynchronousStreamingPingPongClient final
     : public SynchronousStreamingClient<
           grpc::ClientReaderWriter<SimpleRequest, SimpleResponse>> {
  public:
-  explicit SynchronousStreamingPingPongClient(const ClientConfig& config)
+  SynchronousStreamingPingPongClient(const ClientConfig& config)
       : SynchronousStreamingClient(config) {}
-  ~SynchronousStreamingPingPongClient() override {
-    CleanupAllStreams(
-        [this](size_t thread_idx) { stream_[thread_idx]->WritesDone(); });
+  ~SynchronousStreamingPingPongClient() {
+    std::vector<std::thread> cleanup_threads;
+    for (size_t i = 0; i < num_threads_; i++) {
+      cleanup_threads.emplace_back([this, i]() {
+        auto stream = &stream_[i];
+        if (*stream) {
+          (*stream)->WritesDone();
+        }
+      });
+    }
+    for (auto& th : cleanup_threads) {
+      th.join();
+    }
   }
 
- private:
-  bool InitThreadFuncImpl(size_t thread_idx) override {
+  void InitThreadFuncImpl(size_t thread_idx) override {
     auto* stub = channels_[thread_idx % channels_.size()].get_stub();
-    std::lock_guard<std::mutex> l(stream_mu_[thread_idx]);
-    if (!shutdown_[thread_idx].val) {
-      stream_[thread_idx] = stub->StreamingCall(&context_[thread_idx]);
-    } else {
-      return false;
-    }
+    stream_[thread_idx] = stub->StreamingCall(&context_[thread_idx]);
     messages_issued_[thread_idx] = 0;
-    return true;
   }
 
   bool ThreadFuncImpl(HistogramEntry* entry, size_t thread_idx) override {
@@ -261,13 +239,7 @@ class SynchronousStreamingPingPongClient final
     stream_[thread_idx]->WritesDone();
     FinishStream(entry, thread_idx);
     auto* stub = channels_[thread_idx % channels_.size()].get_stub();
-    std::lock_guard<std::mutex> l(stream_mu_[thread_idx]);
-    if (!shutdown_[thread_idx].val) {
-      stream_[thread_idx] = stub->StreamingCall(&context_[thread_idx]);
-    } else {
-      stream_[thread_idx].reset();
-      return false;
-    }
+    stream_[thread_idx] = stub->StreamingCall(&context_[thread_idx]);
     messages_issued_[thread_idx] = 0;
     return true;
   }
@@ -276,27 +248,28 @@ class SynchronousStreamingPingPongClient final
 class SynchronousStreamingFromClientClient final
     : public SynchronousStreamingClient<grpc::ClientWriter<SimpleRequest>> {
  public:
-  explicit SynchronousStreamingFromClientClient(const ClientConfig& config)
+  SynchronousStreamingFromClientClient(const ClientConfig& config)
       : SynchronousStreamingClient(config), last_issue_(num_threads_) {}
-  ~SynchronousStreamingFromClientClient() override {
-    CleanupAllStreams(
-        [this](size_t thread_idx) { stream_[thread_idx]->WritesDone(); });
+  ~SynchronousStreamingFromClientClient() {
+    std::vector<std::thread> cleanup_threads;
+    for (size_t i = 0; i < num_threads_; i++) {
+      cleanup_threads.emplace_back([this, i]() {
+        auto stream = &stream_[i];
+        if (*stream) {
+          (*stream)->WritesDone();
+        }
+      });
+    }
+    for (auto& th : cleanup_threads) {
+      th.join();
+    }
   }
 
- private:
-  std::vector<double> last_issue_;
-
-  bool InitThreadFuncImpl(size_t thread_idx) override {
+  void InitThreadFuncImpl(size_t thread_idx) override {
     auto* stub = channels_[thread_idx % channels_.size()].get_stub();
-    std::lock_guard<std::mutex> l(stream_mu_[thread_idx]);
-    if (!shutdown_[thread_idx].val) {
-      stream_[thread_idx] = stub->StreamingFromClient(&context_[thread_idx],
-                                                      &responses_[thread_idx]);
-    } else {
-      return false;
-    }
+    stream_[thread_idx] = stub->StreamingFromClient(&context_[thread_idx],
+                                                    &responses_[thread_idx]);
     last_issue_[thread_idx] = UsageTimer::Now();
-    return true;
   }
 
   bool ThreadFuncImpl(HistogramEntry* entry, size_t thread_idx) override {
@@ -314,41 +287,26 @@ class SynchronousStreamingFromClientClient final
     stream_[thread_idx]->WritesDone();
     FinishStream(entry, thread_idx);
     auto* stub = channels_[thread_idx % channels_.size()].get_stub();
-    std::lock_guard<std::mutex> l(stream_mu_[thread_idx]);
-    if (!shutdown_[thread_idx].val) {
-      stream_[thread_idx] = stub->StreamingFromClient(&context_[thread_idx],
-                                                      &responses_[thread_idx]);
-    } else {
-      stream_[thread_idx].reset();
-      return false;
-    }
+    stream_[thread_idx] = stub->StreamingFromClient(&context_[thread_idx],
+                                                    &responses_[thread_idx]);
     return true;
   }
+
+ private:
+  std::vector<double> last_issue_;
 };
 
 class SynchronousStreamingFromServerClient final
     : public SynchronousStreamingClient<grpc::ClientReader<SimpleResponse>> {
  public:
-  explicit SynchronousStreamingFromServerClient(const ClientConfig& config)
+  SynchronousStreamingFromServerClient(const ClientConfig& config)
       : SynchronousStreamingClient(config), last_recv_(num_threads_) {}
-  ~SynchronousStreamingFromServerClient() override {}
-
- private:
-  std::vector<double> last_recv_;
-
-  bool InitThreadFuncImpl(size_t thread_idx) override {
+  void InitThreadFuncImpl(size_t thread_idx) override {
     auto* stub = channels_[thread_idx % channels_.size()].get_stub();
-    std::lock_guard<std::mutex> l(stream_mu_[thread_idx]);
-    if (!shutdown_[thread_idx].val) {
-      stream_[thread_idx] =
-          stub->StreamingFromServer(&context_[thread_idx], request_);
-    } else {
-      return false;
-    }
+    stream_[thread_idx] =
+        stub->StreamingFromServer(&context_[thread_idx], request_);
     last_recv_[thread_idx] = UsageTimer::Now();
-    return true;
   }
-
   bool ThreadFuncImpl(HistogramEntry* entry, size_t thread_idx) override {
     GPR_TIMER_SCOPE("SynchronousStreamingFromServerClient::ThreadFunc", 0);
     if (stream_[thread_idx]->Read(&responses_[thread_idx])) {
@@ -359,50 +317,47 @@ class SynchronousStreamingFromServerClient final
     }
     FinishStream(entry, thread_idx);
     auto* stub = channels_[thread_idx % channels_.size()].get_stub();
-    std::lock_guard<std::mutex> l(stream_mu_[thread_idx]);
-    if (!shutdown_[thread_idx].val) {
-      stream_[thread_idx] =
-          stub->StreamingFromServer(&context_[thread_idx], request_);
-    } else {
-      stream_[thread_idx].reset();
-      return false;
-    }
+    stream_[thread_idx] =
+        stub->StreamingFromServer(&context_[thread_idx], request_);
     return true;
   }
+
+ private:
+  std::vector<double> last_recv_;
 };
 
 class SynchronousStreamingBothWaysClient final
     : public SynchronousStreamingClient<
           grpc::ClientReaderWriter<SimpleRequest, SimpleResponse>> {
  public:
-  explicit SynchronousStreamingBothWaysClient(const ClientConfig& config)
+  SynchronousStreamingBothWaysClient(const ClientConfig& config)
       : SynchronousStreamingClient(config) {}
-  ~SynchronousStreamingBothWaysClient() override {
-    CleanupAllStreams(
-        [this](size_t thread_idx) { stream_[thread_idx]->WritesDone(); });
-  }
-
- private:
-  bool InitThreadFuncImpl(size_t thread_idx) override {
-    auto* stub = channels_[thread_idx % channels_.size()].get_stub();
-    std::lock_guard<std::mutex> l(stream_mu_[thread_idx]);
-    if (!shutdown_[thread_idx].val) {
-      stream_[thread_idx] = stub->StreamingBothWays(&context_[thread_idx]);
-    } else {
-      return false;
+  ~SynchronousStreamingBothWaysClient() {
+    std::vector<std::thread> cleanup_threads;
+    for (size_t i = 0; i < num_threads_; i++) {
+      cleanup_threads.emplace_back([this, i]() {
+        auto stream = &stream_[i];
+        if (*stream) {
+          (*stream)->WritesDone();
+        }
+      });
     }
-    return true;
+    for (auto& th : cleanup_threads) {
+      th.join();
+    }
   }
 
-  bool ThreadFuncImpl(HistogramEntry* /*entry*/,
-                      size_t /*thread_idx*/) override {
+  void InitThreadFuncImpl(size_t thread_idx) override {
+    auto* stub = channels_[thread_idx % channels_.size()].get_stub();
+    stream_[thread_idx] = stub->StreamingBothWays(&context_[thread_idx]);
+  }
+  bool ThreadFuncImpl(HistogramEntry* entry, size_t thread_idx) override {
     // TODO (vjpai): Do this
     return true;
   }
 };
 
 std::unique_ptr<Client> CreateSynchronousClient(const ClientConfig& config) {
-  GPR_ASSERT(!config.use_coalesce_api());  // not supported yet.
   switch (config.rpc_type()) {
     case UNARY:
       return std::unique_ptr<Client>(new SynchronousUnaryClient(config));

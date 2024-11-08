@@ -12,34 +12,23 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-load("//bazel:grpc_build_system.bzl", "grpc_package")
-load("//test/core/util:grpc_fuzzer.bzl", "grpc_fuzzer", "grpc_proto_fuzzer")
+load("//bazel:grpc_build_system.bzl", "grpc_cc_library", "grpc_cc_test", "grpc_cc_binary", "grpc_package")
 
 grpc_package(name = "test/core/end2end/fuzzers")
 
-licenses(["notice"])
+licenses(["notice"])  # Apache v2
 
-grpc_proto_fuzzer(
+load("//test/core/util:grpc_fuzzer.bzl", "grpc_fuzzer")
+
+grpc_fuzzer(
     name = "api_fuzzer",
-    size = "enormous",
     srcs = ["api_fuzzer.cc"],
-    corpus = "api_fuzzer_corpus",
     language = "C++",
-    proto = "api_fuzzer.proto",
-    proto_deps = [
-        "//test/core/event_engine/fuzzing_event_engine:fuzzing_event_engine_proto",
-    ],
-    tags = [
-        "no_mac",
-        "no_windows",
-    ],
-    uses_event_engine = False,
-    uses_polling = False,
+    corpus = "api_fuzzer_corpus",
     deps = [
         "//:gpr",
         "//:grpc",
         "//test/core/end2end:ssl_test_data",
-        "//test/core/event_engine/fuzzing_event_engine",
         "//test/core/util:grpc_test_util",
     ],
 )
@@ -47,11 +36,8 @@ grpc_proto_fuzzer(
 grpc_fuzzer(
     name = "client_fuzzer",
     srcs = ["client_fuzzer.cc"],
-    corpus = "client_fuzzer_corpus",
     language = "C++",
-    tags = ["no_windows"],
-    uses_event_engine = False,
-    uses_polling = False,
+    corpus = "client_fuzzer_corpus",
     deps = [
         "//:gpr",
         "//:grpc",
@@ -62,11 +48,8 @@ grpc_fuzzer(
 grpc_fuzzer(
     name = "server_fuzzer",
     srcs = ["server_fuzzer.cc"],
-    corpus = "server_fuzzer_corpus",
     language = "C++",
-    tags = ["no_windows"],
-    uses_event_engine = False,
-    uses_polling = False,
+    corpus = "server_fuzzer_corpus",
     deps = [
         "//:gpr",
         "//:grpc",

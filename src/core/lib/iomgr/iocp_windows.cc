@@ -16,22 +16,20 @@
  *
  */
 
-#include <grpc/support/port_platform.h>
-
 #include "src/core/lib/iomgr/port.h"
 
 #ifdef GRPC_WINSOCK_SOCKET
 
 #include <winsock2.h>
-
 #include <limits>
 
 #include <grpc/support/alloc.h>
 #include <grpc/support/log.h>
 #include <grpc/support/log_windows.h>
+#include <grpc/support/thd.h>
+#include <grpc/support/useful.h>
 
 #include "src/core/lib/debug/stats.h"
-#include "src/core/lib/gprpp/thd.h"
 #include "src/core/lib/iomgr/iocp_windows.h"
 #include "src/core/lib/iomgr/iomgr_internal.h"
 #include "src/core/lib/iomgr/socket_windows.h"
@@ -44,18 +42,20 @@ static gpr_atm g_custom_events = 0;
 
 static HANDLE g_iocp;
 
-static DWORD deadline_to_millis_timeout(grpc_core::Timestamp deadline) {
-  if (deadline == grpc_core::Timestamp::InfFuture()) {
+static DWORD deadline_to_millis_timeout(grpc_exec_ctx* exec_ctx,
+                                        grpc_millis deadline) {
+  if (deadline == GRPC_MILLIS_INF_FUTURE) {
     return INFINITE;
   }
-  grpc_core::Timestamp now = grpc_core::ExecCtx::Get()->Now();
+  grpc_millis now = grpc_exec_ctx_now(exec_ctx);
   if (deadline < now) return 0;
-  grpc_core::Duration timeout = deadline - now;
-  if (timeout.millis() > std::numeric_limits<DWORD>::max()) return INFINITE;
-  return static_cast<DWORD>(timeout.millis());
+  grpc_millis timeout = deadline - now;
+  if (timeout > std::numeric_limits<DWORD>::max()) return INFINITE;
+  return static_cast<DWORD>(deadline - now);
 }
 
-grpc_iocp_work_status grpc_iocp_work(grpc_core::Timestamp deadline) {
+grpc_iocp_work_status grpc_iocp_work(grpc_exec_ctx* exec_ctx,
+                                     grpc_millis deadline) {
   BOOL success;
   DWORD bytes = 0;
   DWORD flags = 0;
@@ -63,11 +63,11 @@ grpc_iocp_work_status grpc_iocp_work(grpc_core::Timestamp deadline) {
   LPOVERLAPPED overlapped;
   grpc_winsocket* socket;
   grpc_winsocket_callback_info* info;
-  GRPC_STATS_INC_SYSCALL_POLL();
+  GRPC_STATS_INC_SYSCALL_POLL(exec_ctx);
   success =
       GetQueuedCompletionStatus(g_iocp, &bytes, &completion_key, &overlapped,
-                                deadline_to_millis_timeout(deadline));
-  grpc_core::ExecCtx::Get()->InvalidateNow();
+                                deadline_to_millis_timeout(exec_ctx, deadline));
+  grpc_exec_ctx_invalidate_now(exec_ctx);
   if (success == 0 && overlapped == NULL) {
     return GRPC_IOCP_WORK_TIMEOUT;
   }
@@ -90,17 +90,12 @@ grpc_iocp_work_status grpc_iocp_work(grpc_core::Timestamp deadline) {
   } else {
     abort();
   }
-  if (socket->shutdown_called) {
-    info->bytes_transferred = 0;
-    info->wsa_error = WSA_OPERATION_ABORTED;
-  } else {
-    success = WSAGetOverlappedResult(socket->socket, &info->overlapped, &bytes,
-                                     FALSE, &flags);
-    info->bytes_transferred = bytes;
-    info->wsa_error = success ? 0 : WSAGetLastError();
-  }
+  success = WSAGetOverlappedResult(socket->socket, &info->overlapped, &bytes,
+                                   FALSE, &flags);
+  info->bytes_transfered = bytes;
+  info->wsa_error = success ? 0 : WSAGetLastError();
   GPR_ASSERT(overlapped == &info->overlapped);
-  grpc_socket_become_ready(socket, info);
+  grpc_socket_become_ready(exec_ctx, socket, info);
   return GRPC_IOCP_WORK_WORK;
 }
 
@@ -120,22 +115,22 @@ void grpc_iocp_kick(void) {
 }
 
 void grpc_iocp_flush(void) {
-  grpc_core::ExecCtx exec_ctx;
+  grpc_exec_ctx exec_ctx = GRPC_EXEC_CTX_INIT;
   grpc_iocp_work_status work_status;
 
   do {
-    work_status = grpc_iocp_work(grpc_core::Timestamp::InfPast());
+    work_status = grpc_iocp_work(&exec_ctx, GRPC_MILLIS_INF_PAST);
   } while (work_status == GRPC_IOCP_WORK_KICK ||
-           grpc_core::ExecCtx::Get()->Flush());
+           grpc_exec_ctx_flush(&exec_ctx));
 }
 
 void grpc_iocp_shutdown(void) {
-  grpc_core::ExecCtx exec_ctx;
+  grpc_exec_ctx exec_ctx = GRPC_EXEC_CTX_INIT;
   while (gpr_atm_acq_load(&g_custom_events)) {
-    grpc_iocp_work(grpc_core::Timestamp::InfFuture());
-    grpc_core::ExecCtx::Get()->Flush();
+    grpc_iocp_work(&exec_ctx, GRPC_MILLIS_INF_FUTURE);
+    grpc_exec_ctx_flush(&exec_ctx);
   }
-
+  grpc_exec_ctx_finish(&exec_ctx);
   GPR_ASSERT(CloseHandle(g_iocp));
 }
 

@@ -21,7 +21,6 @@
 #include <grpc/grpc.h>
 #include <grpc/support/alloc.h>
 #include <grpc/support/log.h>
-
 #include "src/core/lib/channel/channel_stack.h"
 #include "src/core/lib/iomgr/closure.h"
 #include "src/core/lib/surface/channel.h"
@@ -29,32 +28,40 @@
 #include "test/core/end2end/cq_verifier.h"
 #include "test/core/util/test_config.h"
 
-class Watcher : public grpc_core::ConnectivityStateWatcherInterface {
- public:
-  void Notify(grpc_connectivity_state new_state,
-              const absl::Status& /* status */) override {
-    GPR_ASSERT(new_state == GRPC_CHANNEL_SHUTDOWN);
-  }
-};
+grpc_closure transport_op_cb;
 
-static void* tag(intptr_t t) { return reinterpret_cast<void*>(t); }
+static void* tag(intptr_t x) { return (void*)x; }
 
-static grpc_closure transport_op_cb;
+void verify_connectivity(grpc_exec_ctx* exec_ctx, void* arg,
+                         grpc_error* error) {
+  grpc_connectivity_state* state = static_cast<grpc_connectivity_state*>(arg);
+  GPR_ASSERT(GRPC_CHANNEL_SHUTDOWN == *state);
+  GPR_ASSERT(error == GRPC_ERROR_NONE);
+}
 
-static void do_nothing(void* /*arg*/, grpc_error_handle /*error*/) {}
+void do_nothing(grpc_exec_ctx* exec_ctx, void* arg, grpc_error* error) {}
 
 void test_transport_op(grpc_channel* channel) {
-  grpc_core::ExecCtx exec_ctx;
-  grpc_transport_op* op = grpc_make_transport_op(nullptr);
-  op->start_connectivity_watch = grpc_core::MakeOrphanable<Watcher>();
-  grpc_channel_element* elem =
-      grpc_channel_stack_element(grpc_channel_get_channel_stack(channel), 0);
-  elem->filter->start_transport_op(elem, op);
+  grpc_transport_op* op;
+  grpc_channel_element* elem;
+  grpc_connectivity_state state = GRPC_CHANNEL_IDLE;
+  grpc_exec_ctx exec_ctx = GRPC_EXEC_CTX_INIT;
+
+  GRPC_CLOSURE_INIT(&transport_op_cb, verify_connectivity, &state,
+                    grpc_schedule_on_exec_ctx);
+
+  op = grpc_make_transport_op(nullptr);
+  op->on_connectivity_state_change = &transport_op_cb;
+  op->connectivity_state = &state;
+  elem = grpc_channel_stack_element(grpc_channel_get_channel_stack(channel), 0);
+  elem->filter->start_transport_op(&exec_ctx, elem, op);
+  grpc_exec_ctx_finish(&exec_ctx);
 
   GRPC_CLOSURE_INIT(&transport_op_cb, do_nothing, nullptr,
                     grpc_schedule_on_exec_ctx);
   op = grpc_make_transport_op(&transport_op_cb);
-  elem->filter->start_transport_op(elem, op);
+  elem->filter->start_transport_op(&exec_ctx, elem, op);
+  grpc_exec_ctx_finish(&exec_ctx);
 }
 
 int main(int argc, char** argv) {
@@ -71,21 +78,19 @@ int main(int argc, char** argv) {
   grpc_slice details;
   char* peer;
 
-  grpc::testing::TestEnvironment env(&argc, argv);
+  grpc_test_init(argc, argv);
   grpc_init();
 
   grpc_metadata_array_init(&initial_metadata_recv);
   grpc_metadata_array_init(&trailing_metadata_recv);
 
-  const char* error_message = "Rpc sent on a lame channel.";
-  grpc_status_code error_code = GRPC_STATUS_ABORTED;
-  chan = grpc_lame_client_channel_create("lampoon:national", error_code,
-                                         error_message);
+  chan = grpc_lame_client_channel_create(
+      "lampoon:national", GRPC_STATUS_UNKNOWN, "Rpc sent on a lame channel.");
   GPR_ASSERT(chan);
 
   test_transport_op(chan);
 
-  GPR_ASSERT(GRPC_CHANNEL_TRANSIENT_FAILURE ==
+  GPR_ASSERT(GRPC_CHANNEL_SHUTDOWN ==
              grpc_channel_check_connectivity_state(chan, 0));
 
   cq = grpc_completion_queue_create_for_next(nullptr);
@@ -110,8 +115,7 @@ int main(int argc, char** argv) {
   op->flags = 0;
   op->reserved = nullptr;
   op++;
-  error = grpc_call_start_batch(call, ops, static_cast<size_t>(op - ops),
-                                tag(1), nullptr);
+  error = grpc_call_start_batch(call, ops, (size_t)(op - ops), tag(1), nullptr);
   GPR_ASSERT(GRPC_CALL_OK == error);
 
   /* the call should immediately fail */
@@ -127,8 +131,7 @@ int main(int argc, char** argv) {
   op->flags = 0;
   op->reserved = nullptr;
   op++;
-  error = grpc_call_start_batch(call, ops, static_cast<size_t>(op - ops),
-                                tag(2), nullptr);
+  error = grpc_call_start_batch(call, ops, (size_t)(op - ops), tag(2), nullptr);
   GPR_ASSERT(GRPC_CALL_OK == error);
 
   /* the call should immediately fail */
@@ -138,9 +141,6 @@ int main(int argc, char** argv) {
   peer = grpc_call_get_peer(call);
   GPR_ASSERT(strcmp(peer, "lampoon:national") == 0);
   gpr_free(peer);
-
-  GPR_ASSERT(status == error_code);
-  GPR_ASSERT(grpc_slice_str_cmp(details, error_message) == 0);
 
   grpc_call_unref(call);
   grpc_channel_destroy(chan);

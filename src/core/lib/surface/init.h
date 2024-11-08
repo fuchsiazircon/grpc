@@ -15,11 +15,21 @@
  * limitations under the License.
  *
  */
+
 #ifndef GRPC_CORE_LIB_SURFACE_INIT_H
 #define GRPC_CORE_LIB_SURFACE_INIT_H
 
-#include <grpc/support/port_platform.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-void grpc_maybe_wait_for_async_shutdown(void);
+void grpc_register_security_filters(void);
+void grpc_security_pre_init(void);
+void grpc_security_init(void);
+int grpc_is_initialized(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* GRPC_CORE_LIB_SURFACE_INIT_H */

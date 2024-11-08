@@ -19,52 +19,30 @@
 #ifndef GRPC_CORE_EXT_FILTERS_CLIENT_CHANNEL_LB_POLICY_REGISTRY_H
 #define GRPC_CORE_EXT_FILTERS_CLIENT_CHANNEL_LB_POLICY_REGISTRY_H
 
-#include <grpc/support/port_platform.h>
-
-#include <memory>
-
-#include "src/core/ext/filters/client_channel/lb_policy.h"
 #include "src/core/ext/filters/client_channel/lb_policy_factory.h"
-#include "src/core/lib/gprpp/orphanable.h"
-#include "src/core/lib/gprpp/ref_counted_ptr.h"
-#include "src/core/lib/iomgr/error.h"
-#include "src/core/lib/json/json.h"
+#include "src/core/lib/iomgr/exec_ctx.h"
 
-namespace grpc_core {
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-class LoadBalancingPolicyRegistry {
- public:
-  /// Methods used to create and populate the LoadBalancingPolicyRegistry.
-  /// NOT THREAD SAFE -- to be used only during global gRPC
-  /// initialization and shutdown.
-  class Builder {
-   public:
-    /// Global initialization and shutdown hooks.
-    static void InitRegistry();
-    static void ShutdownRegistry();
+/** Initialize the registry and set \a default_factory as the factory to be
+ * returned when no name is provided in a lookup */
+void grpc_lb_policy_registry_init(void);
+void grpc_lb_policy_registry_shutdown(void);
 
-    /// Registers an LB policy factory.  The factory will be used to create an
-    /// LB policy whose name matches that of the factory.
-    static void RegisterLoadBalancingPolicyFactory(
-        std::unique_ptr<LoadBalancingPolicyFactory> factory);
-  };
+/** Register a LB policy factory. */
+void grpc_register_lb_policy(grpc_lb_policy_factory* factory);
 
-  /// Creates an LB policy of the type specified by \a name.
-  static OrphanablePtr<LoadBalancingPolicy> CreateLoadBalancingPolicy(
-      const char* name, LoadBalancingPolicy::Args args);
+/** Create a \a grpc_lb_policy instance.
+ *
+ * If \a name is NULL, the default factory from \a grpc_lb_policy_registry_init
+ * will be returned. */
+grpc_lb_policy* grpc_lb_policy_create(grpc_exec_ctx* exec_ctx, const char* name,
+                                      grpc_lb_policy_args* args);
 
-  /// Returns true if the LB policy factory specified by \a name exists in this
-  /// registry. If the load balancing policy requires a config to be specified
-  /// then sets \a requires_config to true.
-  static bool LoadBalancingPolicyExists(const char* name,
-                                        bool* requires_config);
-
-  /// Returns a parsed object of the load balancing policy to be used from a
-  /// LoadBalancingConfig array \a json.
-  static RefCountedPtr<LoadBalancingPolicy::Config> ParseLoadBalancingConfig(
-      const Json& json, grpc_error_handle* error);
-};
-
-}  // namespace grpc_core
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* GRPC_CORE_EXT_FILTERS_CLIENT_CHANNEL_LB_POLICY_REGISTRY_H */

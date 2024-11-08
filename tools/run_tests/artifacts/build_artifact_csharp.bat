@@ -12,5 +12,21 @@
 @rem See the License for the specific language governing permissions and
 @rem limitations under the License.
 
-@rem Nothing to do here. C# has been removed from this repository. This script is a placeholder
-@rem to prevent C# tests from becoming red (until they get eventually disabled).
+@rem Builds C# artifacts on Windows
+
+set ARCHITECTURE=%1
+
+@call tools\run_tests\helper_scripts\pre_build_csharp.bat %ARCHITECTURE% || goto :error
+
+cd cmake\build\%ARCHITECTURE%
+cmake --build . --target grpc_csharp_ext --config Release
+cd ..\..\..
+
+mkdir -p %ARTIFACTS_OUT%
+copy /Y cmake\build\Win32\Release\grpc_csharp_ext.dll %ARTIFACTS_OUT% || copy /Y cmake\build\x64\Release\grpc_csharp_ext.dll %ARTIFACTS_OUT% || goto :error
+
+goto :EOF
+
+:error
+echo Failed!
+exit /b %errorlevel%

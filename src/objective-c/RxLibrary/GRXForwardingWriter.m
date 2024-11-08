@@ -54,65 +54,48 @@
   [writeable writesFinishedWithError:errorOrNil];
 }
 
+// This is used to stop the input writer. It nillifies our reference to it
+// to release it.
+- (void)finishInput {
+  GRXWriter *writer = _writer;
+  _writer = nil;
+  writer.state = GRXWriterStateFinished;
+}
+
 #pragma mark GRXWriteable implementation
 
 - (void)writeValue:(id)value {
-  @synchronized(self) {
-    [_writeable writeValue:value];
-  }
+  [_writeable writeValue:value];
 }
 
 - (void)writesFinishedWithError:(NSError *)errorOrNil {
-  @synchronized(self) {
-    _writer = nil;
-    [self finishOutputWithError:errorOrNil];
-  }
+  _writer = nil;
+  [self finishOutputWithError:errorOrNil];
 }
 
 #pragma mark GRXWriter implementation
 
 - (GRXWriterState)state {
-  GRXWriter *copiedWriter;
-  @synchronized(self) {
-    copiedWriter = _writer;
-  }
-  return copiedWriter ? copiedWriter.state : GRXWriterStateFinished;
+  return _writer ? _writer.state : GRXWriterStateFinished;
 }
 
 - (void)setState:(GRXWriterState)state {
-  GRXWriter *copiedWriter = nil;
   if (state == GRXWriterStateFinished) {
-    @synchronized(self) {
-      _writeable = nil;
-      copiedWriter = _writer;
-      _writer = nil;
-    }
-    copiedWriter.state = GRXWriterStateFinished;
+    _writeable = nil;
+    [self finishInput];
   } else {
-    @synchronized(self) {
-      copiedWriter = _writer;
-    }
-    copiedWriter.state = state;
+    _writer.state = state;
   }
 }
 
 - (void)startWithWriteable:(id<GRXWriteable>)writeable {
-  GRXWriter *copiedWriter = nil;
-  @synchronized(self) {
-    _writeable = writeable;
-    copiedWriter = _writer;
-  }
-  [copiedWriter startWithWriteable:self];
+  _writeable = writeable;
+  [_writer startWithWriteable:self];
 }
 
 - (void)finishWithError:(NSError *)errorOrNil {
-  GRXWriter *copiedWriter = nil;
-  @synchronized(self) {
-    [self finishOutputWithError:errorOrNil];
-    copiedWriter = _writer;
-    _writer = nil;
-  }
-  copiedWriter.state = GRXWriterStateFinished;
+  [self finishOutputWithError:errorOrNil];
+  [self finishInput];
 }
 
 @end

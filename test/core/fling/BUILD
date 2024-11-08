@@ -12,14 +12,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-load("//bazel:grpc_build_system.bzl", "grpc_cc_binary", "grpc_cc_test", "grpc_package")
+load("//bazel:grpc_build_system.bzl", "grpc_cc_library", "grpc_cc_test", "grpc_cc_binary", "grpc_package")
 
 grpc_package(name = "test/core/fling")
 
-licenses(["notice"])
+licenses(["notice"])  # Apache v2
+
+load("//test/core/util:grpc_fuzzer.bzl", "grpc_fuzzer")
 
 grpc_cc_binary(
-    name = "fling_client",
+    name = "client",
     testonly = 1,
     srcs = ["client.cc"],
     language = "C++",
@@ -27,12 +29,13 @@ grpc_cc_binary(
         "//:gpr",
         "//:grpc",
         "//test/core/end2end:ssl_test_data",
+        "//test/core/util:gpr_test_util",
         "//test/core/util:grpc_test_util",
     ],
 )
 
 grpc_cc_binary(
-    name = "fling_server",
+    name = "server",
     testonly = 1,
     srcs = ["server.cc"],
     language = "C++",
@@ -40,46 +43,39 @@ grpc_cc_binary(
         "//:gpr",
         "//:grpc",
         "//test/core/end2end:ssl_test_data",
+        "//test/core/util:gpr_test_util",
         "//test/core/util:grpc_test_util",
     ],
 )
 
 grpc_cc_test(
-    name = "fling_test",
+    name = "fling",
     srcs = ["fling_test.cc"],
     data = [
-        ":fling_client",
-        ":fling_server",
-    ],
-    tags = [
-        "no_windows",
-        "requires-net:ipv4",
-        "requires-net:loopback",
+        ":client",
+        ":server",
     ],
     deps = [
         "//:gpr",
         "//:grpc",
         "//test/core/end2end:ssl_test_data",
+        "//test/core/util:gpr_test_util",
         "//test/core/util:grpc_test_util",
     ],
 )
 
 grpc_cc_test(
-    name = "fling_stream_test",
+    name = "fling_stream",
     srcs = ["fling_stream_test.cc"],
     data = [
-        ":fling_client",
-        ":fling_server",
-    ],
-    tags = [
-        "no_windows",
-        "requires-net:ipv4",
-        "requires-net:loopback",
+        ":client",
+        ":server",
     ],
     deps = [
         "//:gpr",
         "//:grpc",
         "//test/core/end2end:ssl_test_data",
+        "//test/core/util:gpr_test_util",
         "//test/core/util:grpc_test_util",
     ],
 )

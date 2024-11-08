@@ -19,65 +19,49 @@
 #include "src/core/lib/iomgr/port.h"
 
 // This test won't work except with posix sockets enabled
-#ifdef GRPC_POSIX_SOCKET_EV
+#ifdef GRPC_POSIX_SOCKET
 
 #include <string.h>
 
-#include <vector>
-
-#include "absl/strings/str_format.h"
-#include "absl/strings/str_join.h"
-#include "absl/strings/str_split.h"
-#include "absl/strings/string_view.h"
-
 #include <grpc/grpc.h>
-#include <grpc/grpc_security.h>
 #include <grpc/support/alloc.h>
+#include <grpc/support/host_port.h>
 #include <grpc/support/log.h>
 #include <grpc/support/string_util.h>
 
-#include "src/core/lib/address_utils/sockaddr_utils.h"
-#include "src/core/lib/gpr/string.h"
-#include "src/core/lib/gprpp/host_port.h"
-#include "src/core/lib/iomgr/error.h"
 #include "src/core/lib/iomgr/resolve_address.h"
 #include "src/core/lib/iomgr/socket_utils_posix.h"
 #include "src/core/lib/slice/slice_string_helpers.h"
-#include "src/core/lib/transport/error_utils.h"
+#include "src/core/lib/support/string.h"
 #include "test/core/end2end/cq_verifier.h"
 #include "test/core/util/port.h"
 #include "test/core/util/test_config.h"
 
 /* This test exercises IPv4, IPv6, and dualstack sockets in various ways. */
 
-static void* tag(intptr_t t) { return reinterpret_cast<void*>(t); }
+static void* tag(intptr_t i) { return (void*)i; }
+
+static gpr_timespec ms_from_now(int ms) {
+  return grpc_timeout_milliseconds_to_deadline(ms);
+}
 
 static void drain_cq(grpc_completion_queue* cq) {
   grpc_event ev;
   do {
-    ev = grpc_completion_queue_next(
-        cq, grpc_timeout_milliseconds_to_deadline(5000), nullptr);
+    ev = grpc_completion_queue_next(cq, ms_from_now(5000), nullptr);
   } while (ev.type != GRPC_QUEUE_SHUTDOWN);
 }
 
-static void log_resolved_addrs(const char* label, const char* hostname) {
-  absl::StatusOr<std::vector<grpc_resolved_address>> addresses_or =
-      grpc_core::GetDNSResolver()->ResolveNameBlocking(hostname, "80");
-  if (!addresses_or.ok()) {
-    GRPC_LOG_IF_ERROR(hostname,
-                      absl_status_to_grpc_error(addresses_or.status()));
-    return;
-  }
-  for (const auto& addr : *addresses_or) {
-    gpr_log(GPR_INFO, "%s: %s", label, grpc_sockaddr_to_uri(&addr)->c_str());
-  }
-}
+static void do_nothing(void* ignored) {}
 
 void test_connect(const char* server_host, const char* client_host, int port,
                   int expect_ok) {
+  char* client_hostport;
+  char* server_hostport;
   grpc_channel* client;
   grpc_server* server;
   grpc_completion_queue* cq;
+  grpc_completion_queue* shutdown_cq;
   grpc_call* c;
   grpc_call* s;
   cq_verifier* cqv;
@@ -101,7 +85,7 @@ void test_connect(const char* server_host, const char* client_host, int port,
     picked_port = 1;
   }
 
-  std::string server_hostport = grpc_core::JoinHostPort(server_host, port);
+  gpr_join_host_port(&server_hostport, server_host, port);
 
   grpc_metadata_array_init(&initial_metadata_recv);
   grpc_metadata_array_init(&trailing_metadata_recv);
@@ -112,11 +96,8 @@ void test_connect(const char* server_host, const char* client_host, int port,
   cq = grpc_completion_queue_create_for_next(nullptr);
   server = grpc_server_create(nullptr, nullptr);
   grpc_server_register_completion_queue(server, cq, nullptr);
-  grpc_server_credentials* server_creds =
-      grpc_insecure_server_credentials_create();
-  GPR_ASSERT((got_port = grpc_server_add_http2_port(
-                  server, server_hostport.c_str(), server_creds)) > 0);
-  grpc_server_credentials_release(server_creds);
+  GPR_ASSERT((got_port = grpc_server_add_insecure_http2_port(
+                  server, server_hostport)) > 0);
   if (port == 0) {
     port = got_port;
   } else {
@@ -126,37 +107,50 @@ void test_connect(const char* server_host, const char* client_host, int port,
   cqv = cq_verifier_create(cq);
 
   /* Create client. */
-  std::string client_hostport;
   if (client_host[0] == 'i') {
     /* for ipv4:/ipv6: addresses, concatenate the port to each of the parts */
-    std::vector<absl::string_view> uri_parts =
-        absl::StrSplit(client_host, ',', absl::SkipEmpty());
-    std::vector<std::string> hosts_with_port;
-    hosts_with_port.reserve(uri_parts.size());
-    for (const absl::string_view& uri_part : uri_parts) {
-      hosts_with_port.push_back(absl::StrFormat("%s:%d", uri_part, port));
+    size_t i;
+    grpc_slice uri_slice;
+    grpc_slice_buffer uri_parts;
+    char** hosts_with_port;
+
+    uri_slice =
+        grpc_slice_new((char*)client_host, strlen(client_host), do_nothing);
+    grpc_slice_buffer_init(&uri_parts);
+    grpc_slice_split(uri_slice, ",", &uri_parts);
+    hosts_with_port =
+        static_cast<char**>(gpr_malloc(sizeof(char*) * uri_parts.count));
+    for (i = 0; i < uri_parts.count; i++) {
+      char* uri_part_str = grpc_slice_to_c_string(uri_parts.slices[i]);
+      gpr_asprintf(&hosts_with_port[i], "%s:%d", uri_part_str, port);
+      gpr_free(uri_part_str);
     }
-    client_hostport = absl::StrJoin(hosts_with_port, ",");
+    client_hostport = gpr_strjoin_sep((const char**)hosts_with_port,
+                                      uri_parts.count, ",", nullptr);
+    for (i = 0; i < uri_parts.count; i++) {
+      gpr_free(hosts_with_port[i]);
+    }
+    gpr_free(hosts_with_port);
+    grpc_slice_buffer_destroy(&uri_parts);
+    grpc_slice_unref(uri_slice);
   } else {
-    client_hostport = grpc_core::JoinHostPort(client_host, port);
+    gpr_join_host_port(&client_hostport, client_host, port);
   }
-  grpc_channel_credentials* creds = grpc_insecure_credentials_create();
-  client = grpc_channel_create(client_hostport.c_str(), creds, nullptr);
-  grpc_channel_credentials_release(creds);
+  client = grpc_insecure_channel_create(client_hostport, nullptr, nullptr);
 
   gpr_log(GPR_INFO, "Testing with server=%s client=%s (expecting %s)",
-          server_hostport.c_str(), client_hostport.c_str(),
-          expect_ok ? "success" : "failure");
-  log_resolved_addrs("server resolved addr", server_host);
-  log_resolved_addrs("client resolved addr", client_host);
+          server_hostport, client_hostport, expect_ok ? "success" : "failure");
+
+  gpr_free(client_hostport);
+  gpr_free(server_hostport);
 
   if (expect_ok) {
     /* Normal deadline, shouldn't be reached. */
-    deadline = grpc_timeout_milliseconds_to_deadline(60000);
+    deadline = ms_from_now(60000);
   } else {
     /* Give up faster when failure is expected.
        BUG: Setting this to 1000 reveals a memory leak (b/18608927). */
-    deadline = grpc_timeout_milliseconds_to_deadline(8000);
+    deadline = ms_from_now(1500);
   }
 
   /* Send a trivial request. */
@@ -189,8 +183,7 @@ void test_connect(const char* server_host, const char* client_host, int port,
   op->flags = 0;
   op->reserved = nullptr;
   op++;
-  error = grpc_call_start_batch(c, ops, static_cast<size_t>(op - ops), tag(1),
-                                nullptr);
+  error = grpc_call_start_batch(c, ops, (size_t)(op - ops), tag(1), nullptr);
   GPR_ASSERT(GRPC_CALL_OK == error);
 
   if (expect_ok) {
@@ -218,8 +211,8 @@ void test_connect(const char* server_host, const char* client_host, int port,
     op->data.recv_close_on_server.cancelled = &was_cancelled;
     op->flags = 0;
     op++;
-    error = grpc_call_start_batch(s, ops, static_cast<size_t>(op - ops),
-                                  tag(102), nullptr);
+    error =
+        grpc_call_start_batch(s, ops, (size_t)(op - ops), tag(102), nullptr);
     GPR_ASSERT(GRPC_CALL_OK == error);
 
     CQ_EXPECT_COMPLETION(cqv, tag(102), 1);
@@ -235,7 +228,7 @@ void test_connect(const char* server_host, const char* client_host, int port,
     GPR_ASSERT(0 == grpc_slice_str_cmp(call_details.method, "/foo"));
     GPR_ASSERT(0 ==
                grpc_slice_str_cmp(call_details.host, "foo.test.google.fr"));
-    GPR_ASSERT(was_cancelled == 0);
+    GPR_ASSERT(was_cancelled == 1);
 
     grpc_call_unref(s);
   } else {
@@ -243,8 +236,6 @@ void test_connect(const char* server_host, const char* client_host, int port,
     CQ_EXPECT_COMPLETION(cqv, tag(1), 1);
     cq_verify(cqv);
 
-    gpr_log(GPR_INFO, "status: %d (expected: %d)", status,
-            GRPC_STATUS_UNAVAILABLE);
     GPR_ASSERT(status == GRPC_STATUS_UNAVAILABLE);
   }
 
@@ -256,14 +247,14 @@ void test_connect(const char* server_host, const char* client_host, int port,
   grpc_channel_destroy(client);
 
   /* Destroy server. */
-  grpc_server_shutdown_and_notify(server, cq, tag(1000));
-  grpc_event ev;
-  do {
-    ev = grpc_completion_queue_next(cq, grpc_timeout_seconds_to_deadline(5),
-                                    nullptr);
-  } while (ev.type != GRPC_OP_COMPLETE || ev.tag != tag(1000));
-
+  shutdown_cq = grpc_completion_queue_create_for_pluck(nullptr);
+  grpc_server_shutdown_and_notify(server, shutdown_cq, tag(1000));
+  GPR_ASSERT(grpc_completion_queue_pluck(shutdown_cq, tag(1000),
+                                         grpc_timeout_seconds_to_deadline(5),
+                                         nullptr)
+                 .type == GRPC_OP_COMPLETE);
   grpc_server_destroy(server);
+  grpc_completion_queue_destroy(shutdown_cq);
   grpc_completion_queue_shutdown(cq);
   drain_cq(cq);
   grpc_completion_queue_destroy(cq);
@@ -280,35 +271,20 @@ void test_connect(const char* server_host, const char* client_host, int port,
 }
 
 int external_dns_works(const char* host) {
-  auto addresses_or =
-      grpc_core::GetDNSResolver()->ResolveNameBlocking(host, "80");
-  if (!addresses_or.ok()) {
-    return 0;
+  grpc_resolved_addresses* res = nullptr;
+  grpc_error* error = grpc_blocking_resolve_address(host, "80", &res);
+  GRPC_ERROR_UNREF(error);
+  if (res != nullptr) {
+    grpc_resolved_addresses_destroy(res);
+    return 1;
   }
-  int result = 1;
-  for (const auto& addr : *addresses_or) {
-    // Kokoro on Macservice uses Google DNS64 servers by default
-    // (https://en.wikipedia.org/wiki/Google_Public_DNS) and that breaks
-    // "dualstack_socket_test" due to loopback4.unittest.grpc.io resolving to
-    // [64:ff9b::7f00:1]. (Working as expected for DNS64, but it prevents the
-    // dualstack_socket_test from functioning correctly). See b/201064791.
-    if (grpc_sockaddr_to_uri(&addr).value() ==
-        "ipv6:%5B64:ff9b::7f00:1%5D:80") {
-      gpr_log(
-          GPR_INFO,
-          "Detected DNS64 server response. Tests that depend on "
-          "*.unittest.grpc.io. will be skipped as they won't work with DNS64.");
-      result = 0;
-      break;
-    }
-  }
-  return result;
+  return 0;
 }
 
 int main(int argc, char** argv) {
   int do_ipv6 = 1;
 
-  grpc::testing::TestEnvironment env(&argc, argv);
+  grpc_test_init(argc, argv);
   grpc_init();
 
   if (!grpc_ipv6_loopback_available()) {
@@ -351,8 +327,7 @@ int main(int argc, char** argv) {
       test_connect("127.0.0.1", "ipv6:[::1]", 0, 0);
     }
 
-    if (!external_dns_works("loopback4.unittest.grpc.io") ||
-        !external_dns_works("loopback46.unittest.grpc.io")) {
+    if (!external_dns_works("loopback46.unittest.grpc.io")) {
       gpr_log(GPR_INFO, "Skipping tests that depend on *.unittest.grpc.io.");
     } else {
       test_connect("loopback46.unittest.grpc.io", "loopback4.unittest.grpc.io",
@@ -377,8 +352,8 @@ int main(int argc, char** argv) {
   return 0;
 }
 
-#else /* GRPC_POSIX_SOCKET_EV */
+#else /* GRPC_POSIX_SOCKET */
 
 int main(int argc, char** argv) { return 1; }
 
-#endif /* GRPC_POSIX_SOCKET_EV */
+#endif /* GRPC_POSIX_SOCKET */

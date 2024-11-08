@@ -16,68 +16,57 @@
  *
  */
 
+#include <grpc++/impl/codegen/config.h>
 #include <gtest/gtest.h>
 
-#include <grpc/grpc.h>
-#include <grpcpp/impl/codegen/config.h>
-#include <grpcpp/server.h>
-#include <grpcpp/server_builder.h>
+#include <grpc++/server.h>
+#include <grpc++/server_builder.h>
 
 #include "src/proto/grpc/testing/echo.grpc.pb.h"
 #include "test/core/util/port.h"
-#include "test/core/util/test_config.h"
 
 namespace grpc {
 namespace {
 
 testing::EchoTestService::Service g_service;
 
-std::string MakePort() {
+grpc::string MakePort() {
   std::ostringstream s;
   int p = grpc_pick_unused_port_or_die();
   s << "localhost:" << p;
   return s.str();
 }
 
-const std::string& GetPort() {
-  static std::string g_port = MakePort();
-  return g_port;
-}
+grpc::string g_port = MakePort();
 
-class ServerBuilderTest : public ::testing::Test {
- protected:
-  static void SetUpTestCase() { grpc_init(); }
+TEST(ServerBuilderTest, NoOp) { ServerBuilder b; }
 
-  static void TearDownTestCase() { grpc_shutdown(); }
-};
-TEST_F(ServerBuilderTest, NoOp) { ServerBuilder b; }
-
-TEST_F(ServerBuilderTest, CreateServerNoPorts) {
+TEST(ServerBuilderTest, CreateServerNoPorts) {
   ServerBuilder().RegisterService(&g_service).BuildAndStart()->Shutdown();
 }
 
-TEST_F(ServerBuilderTest, CreateServerOnePort) {
+TEST(ServerBuilderTest, CreateServerOnePort) {
   ServerBuilder()
       .RegisterService(&g_service)
-      .AddListeningPort(GetPort(), InsecureServerCredentials())
+      .AddListeningPort(g_port, InsecureServerCredentials())
       .BuildAndStart()
       ->Shutdown();
 }
 
-TEST_F(ServerBuilderTest, CreateServerRepeatedPort) {
+TEST(ServerBuilderTest, CreateServerRepeatedPort) {
   ServerBuilder()
       .RegisterService(&g_service)
-      .AddListeningPort(GetPort(), InsecureServerCredentials())
-      .AddListeningPort(GetPort(), InsecureServerCredentials())
+      .AddListeningPort(g_port, InsecureServerCredentials())
+      .AddListeningPort(g_port, InsecureServerCredentials())
       .BuildAndStart()
       ->Shutdown();
 }
 
-TEST_F(ServerBuilderTest, CreateServerRepeatedPortWithDisallowedReusePort) {
+TEST(ServerBuilderTest, CreateServerRepeatedPortWithDisallowedReusePort) {
   EXPECT_EQ(ServerBuilder()
                 .RegisterService(&g_service)
-                .AddListeningPort(GetPort(), InsecureServerCredentials())
-                .AddListeningPort(GetPort(), InsecureServerCredentials())
+                .AddListeningPort(g_port, InsecureServerCredentials())
+                .AddListeningPort(g_port, InsecureServerCredentials())
                 .AddChannelArgument(GRPC_ARG_ALLOW_REUSEPORT, 0)
                 .BuildAndStart(),
             nullptr);
@@ -87,8 +76,6 @@ TEST_F(ServerBuilderTest, CreateServerRepeatedPortWithDisallowedReusePort) {
 }  // namespace grpc
 
 int main(int argc, char** argv) {
-  grpc::testing::TestEnvironment env(&argc, argv);
   ::testing::InitGoogleTest(&argc, argv);
-  int ret = RUN_ALL_TESTS();
-  return ret;
+  return RUN_ALL_TESTS();
 }

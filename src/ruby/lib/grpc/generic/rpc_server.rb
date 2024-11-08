@@ -136,7 +136,7 @@ module GRPC
         begin
           blk, args = worker_queue.pop
           blk.call(*args)
-        rescue StandardError, GRPC::Core::CallError => e
+        rescue StandardError => e
           GRPC.logger.warn('Error in worker thread')
           GRPC.logger.warn(e)
         end
@@ -202,22 +202,22 @@ module GRPC
     # forcing an abrupt exit to each thread.
     #
     # * connect_md_proc:
-    # when non-nil is a proc for determining metadata to send back the client
+    # when non-nil is a proc for determining metadata to to send back the client
     # on receiving an invocation req.  The proc signature is:
-    #   {key: val, ..} func(method_name, {key: val, ...})
+    # {key: val, ..} func(method_name, {key: val, ...})
     #
     # * server_args:
     # A server arguments hash to be passed down to the underlying core server
     #
     # * interceptors:
-    # An array of GRPC::ServerInterceptor objects that will be used for
+    # Am array of GRPC::ServerInterceptor objects that will be used for
     # intercepting server handlers to provide extra functionality.
     # Interceptors are an EXPERIMENTAL API.
     #
     def initialize(pool_size: DEFAULT_POOL_SIZE,
                    max_waiting_requests: DEFAULT_MAX_WAITING_REQUESTS,
                    poll_period: DEFAULT_POLL_PERIOD,
-                   pool_keep_alive: Pool::DEFAULT_KEEP_ALIVE,
+                   pool_keep_alive: GRPC::RpcServer::DEFAULT_POOL_SIZE,
                    connect_md_proc: nil,
                    server_args: {},
                    interceptors: [])
@@ -240,20 +240,13 @@ module GRPC
     # the call has no impact if the server is already stopped, otherwise
     # server's current call loop is it's last.
     def stop
-      # if called via run_till_terminated_or_interrupted,
-      #   signal stop_server_thread and don't do anything
-      if @stop_server.nil? == false && @stop_server == false
-        @stop_server = true
-        @stop_server_cv.broadcast
-        return
-      end
       @run_mutex.synchronize do
         fail 'Cannot stop before starting' if @running_state == :not_started
         return if @running_state != :running
         transition_running_state(:stopping)
-        deadline = from_relative_time(@poll_period)
-        @server.shutdown_and_notify(deadline)
       end
+      deadline = from_relative_time(@poll_period)
+      @server.close(deadline)
       @pool.stop
     end
 
@@ -290,7 +283,7 @@ module GRPC
     # If run has not been called, this returns immediately.
     #
     # @param timeout [Numeric] number of seconds to wait
-    # @return [true, false] true if the server is running, false otherwise
+    # @result [true, false] true if the server is running, false otherwise
     def wait_till_running(timeout = nil)
       @run_mutex.synchronize do
         @run_cond.wait(@run_mutex, timeout) if @running_state == :not_started
@@ -361,59 +354,6 @@ module GRPC
 
     alias_method :run_till_terminated, :run
 
-    # runs the server with signal handlers
-    # @param signals
-    #     List of String, Integer or both representing signals that the user
-    #     would like to send to the server for graceful shutdown
-    # @param wait_interval (optional)
-    #     Integer seconds that user would like stop_server_thread to poll
-    #     stop_server
-    def run_till_terminated_or_interrupted(signals, wait_interval = 60)
-      @stop_server = false
-      @stop_server_mu = Mutex.new
-      @stop_server_cv = ConditionVariable.new
-
-      @stop_server_thread = Thread.new do
-        loop do
-          break if @stop_server
-          @stop_server_mu.synchronize do
-            @stop_server_cv.wait(@stop_server_mu, wait_interval)
-          end
-        end
-
-        # stop is surrounded by mutex, should handle multiple calls to stop
-        #   correctly
-        stop
-      end
-
-      valid_signals = Signal.list
-
-      # register signal handlers
-      signals.each do |sig|
-        # input validation
-        target_sig = if sig.class == String
-                       # cut out the SIG prefix to see if valid signal
-                       sig.upcase.start_with?('SIG') ? sig.upcase[3..-1] : sig.upcase
-                     else
-                       sig
-                     end
-
-        # register signal traps for all valid signals
-        if valid_signals.value?(target_sig) || valid_signals.key?(target_sig)
-          Signal.trap(target_sig) do
-            @stop_server = true
-            @stop_server_cv.broadcast
-          end
-        else
-          fail "#{target_sig} not a valid signal"
-        end
-      end
-
-      run
-
-      @stop_server_thread.join
-    end
-
     # Sends RESOURCE_EXHAUSTED if there are too many unprocessed jobs
     def available?(an_rpc)
       return an_rpc if @pool.ready_for_work?
@@ -424,8 +364,7 @@ module GRPC
       # sent yet
       c = ActiveCall.new(an_rpc.call, noop, noop, an_rpc.deadline,
                          metadata_received: true, started: false)
-      c.send_status(GRPC::Core::StatusCodes::RESOURCE_EXHAUSTED,
-                    'No free threads in thread pool')
+      c.send_status(GRPC::Core::StatusCodes::RESOURCE_EXHAUSTED, '')
       nil
     end
 
@@ -477,11 +416,8 @@ module GRPC
         end
       end
       # @running_state should be :stopping here
-      @run_mutex.synchronize do
-        transition_running_state(:stopped)
-        GRPC.logger.info("stopped: #{self}")
-        @server.close
-      end
+      @run_mutex.synchronize { transition_running_state(:stopped) }
+      GRPC.logger.info("stopped: #{self}")
     end
 
     def new_active_server_call(an_rpc)

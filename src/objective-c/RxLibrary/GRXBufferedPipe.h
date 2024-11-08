@@ -36,9 +36,10 @@
  * crash. If you want to react to flow control signals to prevent that, instead of using this class
  * you can implement an object that conforms to GRXWriter.
  *
- * Thread-safety: the methods of this class are thread-safe.
+ * Thread-safety:
+ * The methods of an object of this class should not be called concurrently from different threads.
  */
-@interface GRXBufferedPipe : GRXWriter <GRXWriteable>
+@interface GRXBufferedPipe : GRXWriter<GRXWriteable>
 
 /** Convenience constructor. */
 + (instancetype)pipe;

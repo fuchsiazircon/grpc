@@ -17,12 +17,9 @@
  */
 #include <memory>
 
+#include <grpc++/security/auth_context.h>
+#include <grpc/grpc.h>
 #include <grpc/grpc_security.h>
-#include <grpc/impl/codegen/grpc_types.h>
-#include <grpcpp/security/auth_context.h>
-
-#include "src/core/lib/gprpp/ref_counted_ptr.h"
-#include "src/core/lib/security/context/security_context.h"
 #include "src/cpp/common/secure_auth_context.h"
 
 namespace grpc {
@@ -31,8 +28,8 @@ std::shared_ptr<const AuthContext> CreateAuthContext(grpc_call* call) {
   if (call == nullptr) {
     return std::shared_ptr<const AuthContext>();
   }
-  grpc_core::RefCountedPtr<grpc_auth_context> ctx(grpc_call_auth_context(call));
-  return std::make_shared<SecureAuthContext>(ctx.get());
+  return std::shared_ptr<const AuthContext>(
+      new SecureAuthContext(grpc_call_auth_context(call), true));
 }
 
 }  // namespace grpc

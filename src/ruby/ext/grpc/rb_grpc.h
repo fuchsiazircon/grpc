@@ -20,7 +20,6 @@
 #define GRPC_RB_H_
 
 #include <ruby/ruby.h>
-
 #include <sys/time.h>
 
 #include <grpc/support/time.h>
@@ -68,10 +67,6 @@ VALUE grpc_rb_cannot_init_copy(VALUE copy, VALUE self);
 /* grpc_rb_time_timeval creates a gpr_timespec from a ruby time object. */
 gpr_timespec grpc_rb_time_timeval(VALUE time, int interval);
 
-void grpc_ruby_fork_guard();
-
-void grpc_ruby_init();
-
-void grpc_ruby_shutdown();
+void grpc_ruby_once_init();
 
 #endif /* GRPC_RB_H_ */

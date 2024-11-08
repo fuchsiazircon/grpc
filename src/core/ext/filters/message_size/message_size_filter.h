@@ -17,70 +17,16 @@
 #ifndef GRPC_CORE_EXT_FILTERS_MESSAGE_SIZE_MESSAGE_SIZE_FILTER_H
 #define GRPC_CORE_EXT_FILTERS_MESSAGE_SIZE_MESSAGE_SIZE_FILTER_H
 
-#include <grpc/support/port_platform.h>
-
-#include <stddef.h>
-
-#include <memory>
-
-#include "absl/strings/string_view.h"
-
-#include <grpc/impl/codegen/grpc_types.h>
-
-#include "src/core/lib/channel/channel_args.h"
-#include "src/core/lib/channel/channel_fwd.h"
 #include "src/core/lib/channel/channel_stack.h"
-#include "src/core/lib/channel/context.h"
-#include "src/core/lib/config/core_configuration.h"
-#include "src/core/lib/iomgr/error.h"
-#include "src/core/lib/json/json.h"
-#include "src/core/lib/service_config/service_config_parser.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 extern const grpc_channel_filter grpc_message_size_filter;
 
-namespace grpc_core {
-
-class MessageSizeParsedConfig : public ServiceConfigParser::ParsedConfig {
- public:
-  struct message_size_limits {
-    int max_send_size;
-    int max_recv_size;
-  };
-
-  MessageSizeParsedConfig(int max_send_size, int max_recv_size) {
-    limits_.max_send_size = max_send_size;
-    limits_.max_recv_size = max_recv_size;
-  }
-
-  const message_size_limits& limits() const { return limits_; }
-
-  static const MessageSizeParsedConfig* GetFromCallContext(
-      const grpc_call_context_element* context,
-      size_t service_config_parser_index);
-
- private:
-  message_size_limits limits_;
-};
-
-class MessageSizeParser : public ServiceConfigParser::Parser {
- public:
-  absl::string_view name() const override { return parser_name(); }
-
-  std::unique_ptr<ServiceConfigParser::ParsedConfig> ParsePerMethodParams(
-      const grpc_channel_args* /*args*/, const Json& json,
-      grpc_error_handle* error) override;
-
-  static void Register(CoreConfiguration::Builder* builder);
-
-  static size_t ParserIndex();
-
- private:
-  static absl::string_view parser_name() { return "message_size"; }
-};
-
-int GetMaxRecvSizeFromChannelArgs(const ChannelArgs& args);
-int GetMaxSendSizeFromChannelArgs(const ChannelArgs& args);
-
-}  // namespace grpc_core
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* GRPC_CORE_EXT_FILTERS_MESSAGE_SIZE_MESSAGE_SIZE_FILTER_H */

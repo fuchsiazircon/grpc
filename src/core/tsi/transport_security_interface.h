@@ -19,12 +19,14 @@
 #ifndef GRPC_CORE_TSI_TRANSPORT_SECURITY_INTERFACE_H
 #define GRPC_CORE_TSI_TRANSPORT_SECURITY_INTERFACE_H
 
-#include <grpc/support/port_platform.h>
-
 #include <stdint.h>
 #include <stdlib.h>
 
 #include "src/core/lib/debug/trace.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* --- tsi result ---  */
 
@@ -42,20 +44,8 @@ typedef enum {
   TSI_PROTOCOL_FAILURE = 10,
   TSI_HANDSHAKE_IN_PROGRESS = 11,
   TSI_OUT_OF_RESOURCES = 12,
-  TSI_ASYNC = 13,
-  TSI_HANDSHAKE_SHUTDOWN = 14,
-  TSI_CLOSE_NOTIFY = 15,  // Indicates that the connection should be closed.
-  TSI_DRAIN_BUFFER = 16,  // Indicates that the buffer used to store handshake
-                          // data should be drained.
+  TSI_ASYNC = 13
 } tsi_result;
-
-typedef enum {
-  TSI_SECURITY_MIN,
-  TSI_SECURITY_NONE = TSI_SECURITY_MIN,
-  TSI_INTEGRITY_ONLY,
-  TSI_PRIVACY_AND_INTEGRITY,
-  TSI_SECURITY_MAX = TSI_PRIVACY_AND_INTEGRITY,
-} tsi_security_level;
 
 typedef enum {
   // Default option
@@ -66,33 +56,7 @@ typedef enum {
   TSI_REQUEST_AND_REQUIRE_CLIENT_CERTIFICATE_AND_VERIFY,
 } tsi_client_certificate_request_type;
 
-typedef enum {
-  // TSI implementation provides a normal frame protector.  The caller
-  // should invoke tsi_handshaker_result_create_frame_protector() to
-  // generate the frame protector.
-  TSI_FRAME_PROTECTOR_NORMAL,
-  // TSI implementation provides a zero-copy frame protector.  The caller
-  // should invoke tsi_handshaker_result_create_zero_copy_grpc_protector()
-  // to generate the frame protector.
-  TSI_FRAME_PROTECTOR_ZERO_COPY,
-  // TSI implementation provides both normal and zero-copy frame protectors.
-  // The caller should invoke either
-  // tsi_handshaker_result_create_frame_protector() or
-  // tsi_handshaker_result_create_zero_copy_grpc_protector() to generate
-  // the frame protector.
-  TSI_FRAME_PROTECTOR_NORMAL_OR_ZERO_COPY,
-  // TSI implementation does not provide any frame protector.  This means
-  // that it is safe for the caller to send bytes unprotected on the wire.
-  TSI_FRAME_PROTECTOR_NONE,
-} tsi_frame_protector_type;
-
-typedef enum {
-  TSI_TLS1_2,
-  TSI_TLS1_3,
-} tsi_tls_version;
-
 const char* tsi_result_to_string(tsi_result result);
-const char* tsi_security_level_to_string(tsi_security_level security_level);
 
 /* --- tsi tracing --- */
 
@@ -222,9 +186,6 @@ void tsi_frame_protector_destroy(tsi_frame_protector* self);
 /* This property is of type TSI_PEER_PROPERTY_STRING.  */
 #define TSI_CERTIFICATE_TYPE_PEER_PROPERTY "certificate_type"
 
-/* This property represents security level of a channel. */
-#define TSI_SECURITY_LEVEL_PEER_PROPERTY "security_level"
-
 /* Property values may contain NULL characters just like C++ strings.
    The length field gives the length of the string. */
 typedef struct tsi_peer_property {
@@ -235,10 +196,11 @@ typedef struct tsi_peer_property {
   } value;
 } tsi_peer_property;
 
-struct tsi_peer {
+typedef struct {
   tsi_peer_property* properties;
   size_t property_count;
-};
+} tsi_peer;
+
 /* Destructs the tsi_peer object. */
 void tsi_peer_destruct(tsi_peer* self);
 
@@ -256,12 +218,6 @@ typedef struct tsi_handshaker_result tsi_handshaker_result;
 tsi_result tsi_handshaker_result_extract_peer(const tsi_handshaker_result* self,
                                               tsi_peer* peer);
 
-/* This method indicates what type of frame protector is provided by the
-   TSI implementation. */
-tsi_result tsi_handshaker_result_get_frame_protector_type(
-    const tsi_handshaker_result* self,
-    tsi_frame_protector_type* frame_protector_type);
-
 /* This method creates a tsi_frame_protector object. It returns TSI_OK assuming
    there is no fatal error.
    The caller is responsible for destroying the protector.  */
@@ -275,7 +231,7 @@ tsi_result tsi_handshaker_result_create_frame_protector(
    consequence, the caller must not free the bytes.  */
 tsi_result tsi_handshaker_result_get_unused_bytes(
     const tsi_handshaker_result* self, const unsigned char** bytes,
-    size_t* bytes_size);
+    size_t* byte_size);
 
 /* This method releases the tsi_handshaker_handshaker object. After this method
    is called, no other method can be called on the object.  */
@@ -377,8 +333,6 @@ void tsi_handshaker_result_destroy(tsi_handshaker_result* self);
    }
    ------------------------------------------------------------------------   */
 typedef struct tsi_handshaker tsi_handshaker;
-
-/* TODO(jiangtaoli2016): Cleans up deprecated methods when we are ready. */
 
 /* TO BE DEPRECATED SOON. Use tsi_handshaker_next instead.
    Gets bytes that need to be sent to the peer.
@@ -488,13 +442,6 @@ tsi_result tsi_handshaker_next(
     size_t* bytes_to_send_size, tsi_handshaker_result** handshaker_result,
     tsi_handshaker_on_next_done_cb cb, void* user_data);
 
-/* This method shuts down a TSI handshake that is in progress.
- *
- * This method will be invoked when TSI handshake should be terminated before
- * being finished in order to free any resources being used.
- */
-void tsi_handshaker_shutdown(tsi_handshaker* self);
-
 /* This method releases the tsi_handshaker object. After this method is called,
    no other method can be called on the object.  */
 void tsi_handshaker_destroy(tsi_handshaker* self);
@@ -505,5 +452,9 @@ void tsi_init();
 
 /* This method destroys the shared objects created by tsi_init.  */
 void tsi_destroy();
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* GRPC_CORE_TSI_TRANSPORT_SECURITY_INTERFACE_H */

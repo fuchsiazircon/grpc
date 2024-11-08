@@ -16,7 +16,7 @@
  *
  */
 
-#include <grpcpp/support/status.h>
+#include <grpc++/support/status.h>
 
 namespace grpc {
 

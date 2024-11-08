@@ -19,26 +19,11 @@
 #ifndef GRPC_CORE_LIB_SECURITY_CREDENTIALS_FAKE_FAKE_CREDENTIALS_H
 #define GRPC_CORE_LIB_SECURITY_CREDENTIALS_FAKE_FAKE_CREDENTIALS_H
 
-#include <grpc/support/port_platform.h>
-
-#include <string>
-
-#include "absl/status/statusor.h"
-
-#include <grpc/grpc.h>
-#include <grpc/grpc_security.h>
-#include <grpc/grpc_security_constants.h>
-#include <grpc/impl/codegen/grpc_types.h>
-
-#include "src/core/lib/gpr/useful.h"
-#include "src/core/lib/gprpp/unique_type_name.h"
-#include "src/core/lib/promise/arena_promise.h"
 #include "src/core/lib/security/credentials/credentials.h"
-#include "src/core/lib/slice/slice.h"
-#include "src/core/lib/transport/transport.h"
 
-#define GRPC_ARG_FAKE_SECURITY_EXPECTED_TARGETS \
-  "grpc.fake_security.expected_targets"
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* -- Fake transport security credentials. -- */
 
@@ -69,32 +54,14 @@ const char* grpc_fake_transport_get_expected_targets(
 
 /* --  Metadata-only Test credentials. -- */
 
-class grpc_md_only_test_credentials : public grpc_call_credentials {
- public:
-  grpc_md_only_test_credentials(const char* md_key, const char* md_value)
-      : grpc_call_credentials(GRPC_SECURITY_NONE),
-        key_(grpc_core::Slice::FromCopiedString(md_key)),
-        value_(grpc_core::Slice::FromCopiedString(md_value)) {}
+typedef struct {
+  grpc_call_credentials base;
+  grpc_mdelem md;
+  bool is_async;
+} grpc_md_only_test_credentials;
 
-  grpc_core::ArenaPromise<absl::StatusOr<grpc_core::ClientMetadataHandle>>
-  GetRequestMetadata(grpc_core::ClientMetadataHandle initial_metadata,
-                     const GetRequestMetadataArgs* args) override;
-
-  std::string debug_string() override { return "MD only Test Credentials"; }
-
-  static grpc_core::UniqueTypeName Type();
-
-  grpc_core::UniqueTypeName type() const override { return Type(); }
-
- private:
-  int cmp_impl(const grpc_call_credentials* other) const override {
-    // TODO(yashykt): Check if we can do something better here
-    return grpc_core::QsortCompare(
-        static_cast<const grpc_call_credentials*>(this), other);
-  }
-
-  grpc_core::Slice key_;
-  grpc_core::Slice value_;
-};
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* GRPC_CORE_LIB_SECURITY_CREDENTIALS_FAKE_FAKE_CREDENTIALS_H */

@@ -17,8 +17,6 @@
  */
 
 /**
- * \mainpage notitle
- *
  * The gRPC protocol is an RPC protocol on top of HTTP2.
  *
  * While the most common type of RPC receives only one request message and returns only one response
@@ -35,161 +33,251 @@
  */
 
 #import <Foundation/Foundation.h>
+#import <RxLibrary/GRXWriter.h>
 
-#import "GRPCCallOptions.h"
-#import "GRPCDispatchable.h"
-#import "GRPCTypes.h"
+#include <AvailabilityMacros.h>
 
-// The legacy header is included for backwards compatibility. Some V1 API users are still using
-// GRPCCall by importing GRPCCall.h header so we need this import.
-#import "GRPCCallLegacy.h"
+#pragma mark gRPC errors
 
-NS_ASSUME_NONNULL_BEGIN
-
-/** An object can implement this protocol to receive responses from server from a call. */
-@protocol GRPCResponseHandler <NSObject, GRPCDispatchable>
-
-@optional
+/** Domain of NSError objects produced by gRPC. */
+extern NSString *const kGRPCErrorDomain;
 
 /**
- * Issued when initial metadata is received from the server.
+ * gRPC error codes.
+ * Note that a few of these are never produced by the gRPC libraries, but are of general utility for
+ * server applications to produce.
  */
-- (void)didReceiveInitialMetadata:(nullable NSDictionary *)initialMetadata;
+typedef NS_ENUM(NSUInteger, GRPCErrorCode) {
+  /** The operation was cancelled (typically by the caller). */
+  GRPCErrorCodeCancelled = 1,
+
+  /**
+   * Unknown error. Errors raised by APIs that do not return enough error information may be
+   * converted to this error.
+   */
+  GRPCErrorCodeUnknown = 2,
+
+  /**
+   * The client specified an invalid argument. Note that this differs from FAILED_PRECONDITION.
+   * INVALID_ARGUMENT indicates arguments that are problematic regardless of the state of the
+   * server (e.g., a malformed file name).
+   */
+  GRPCErrorCodeInvalidArgument = 3,
+
+  /**
+   * Deadline expired before operation could complete. For operations that change the state of the
+   * server, this error may be returned even if the operation has completed successfully. For
+   * example, a successful response from the server could have been delayed long enough for the
+   * deadline to expire.
+   */
+  GRPCErrorCodeDeadlineExceeded = 4,
+
+  /** Some requested entity (e.g., file or directory) was not found. */
+  GRPCErrorCodeNotFound = 5,
+
+  /** Some entity that we attempted to create (e.g., file or directory) already exists. */
+  GRPCErrorCodeAlreadyExists = 6,
+
+  /**
+   * The caller does not have permission to execute the specified operation. PERMISSION_DENIED isn't
+   * used for rejections caused by exhausting some resource (RESOURCE_EXHAUSTED is used instead for
+   * those errors). PERMISSION_DENIED doesn't indicate a failure to identify the caller
+   * (UNAUTHENTICATED is used instead for those errors).
+   */
+  GRPCErrorCodePermissionDenied = 7,
+
+  /**
+   * The request does not have valid authentication credentials for the operation (e.g. the caller's
+   * identity can't be verified).
+   */
+  GRPCErrorCodeUnauthenticated = 16,
+
+  /** Some resource has been exhausted, perhaps a per-user quota. */
+  GRPCErrorCodeResourceExhausted = 8,
+
+  /**
+   * The RPC was rejected because the server is not in a state required for the procedure's
+   * execution. For example, a directory to be deleted may be non-empty, etc.
+   * The client should not retry until the server state has been explicitly fixed (e.g. by
+   * performing another RPC). The details depend on the service being called, and should be found in
+   * the NSError's userInfo.
+   */
+  GRPCErrorCodeFailedPrecondition = 9,
+
+  /**
+   * The RPC was aborted, typically due to a concurrency issue like sequencer check failures,
+   * transaction aborts, etc. The client should retry at a higher-level (e.g., restarting a read-
+   * modify-write sequence).
+   */
+  GRPCErrorCodeAborted = 10,
+
+  /**
+   * The RPC was attempted past the valid range. E.g., enumerating past the end of a list.
+   * Unlike INVALID_ARGUMENT, this error indicates a problem that may be fixed if the system state
+   * changes. For example, an RPC to get elements of a list will generate INVALID_ARGUMENT if asked
+   * to return the element at a negative index, but it will generate OUT_OF_RANGE if asked to return
+   * the element at an index past the current size of the list.
+   */
+  GRPCErrorCodeOutOfRange = 11,
+
+  /** The procedure is not implemented or not supported/enabled in this server. */
+  GRPCErrorCodeUnimplemented = 12,
+
+  /**
+   * Internal error. Means some invariant expected by the server application or the gRPC library has
+   * been broken.
+   */
+  GRPCErrorCodeInternal = 13,
+
+  /**
+   * The server is currently unavailable. This is most likely a transient condition and may be
+   * corrected by retrying with a backoff.
+   */
+  GRPCErrorCodeUnavailable = 14,
+
+  /** Unrecoverable data loss or corruption. */
+  GRPCErrorCodeDataLoss = 15,
+};
 
 /**
- * Issued when a message is received from the server. The message is the raw data received from the
- * server, with decompression and without proto deserialization.
- *
- * <b> This method is deprecated and does not work with interceptors.</b> To use GRPCCall2 interface
- * with interceptor, please implement GRPCResponseHandler::didReceiveData method and leave this
- * method unimplemented. If this method and didReceiveRawMessage are implemented at the same time,
- * implementation of this method will be ignored.
+ * Safety remark of a gRPC method as defined in RFC 2616 Section 9.1
  */
-- (void)didReceiveRawMessage:(nullable NSData *)message;
+typedef NS_ENUM(NSUInteger, GRPCCallSafety) {
+  /** Signal that there is no guarantees on how the call affects the server state. */
+  GRPCCallSafetyDefault = 0,
+  /** Signal that the call is idempotent. gRPC is free to use PUT verb. */
+  GRPCCallSafetyIdempotentRequest = 1,
+  /** Signal that the call is cacheable and will not affect server state. gRPC is free to use GET verb. */
+  GRPCCallSafetyCacheableRequest = 2,
+};
 
 /**
- * Issued when gRPC message is received from the server. The data is always decompressed with gRPC
- * or HTTP compression algorithm specified in the response header. \p data could be any type as
- * transport layer and interceptors may modify the type of the data (e.g. a Protobuf interceptor may
- * consume NSData typed data and issue GPBMessage typed data to user). Users should interpret \p
- * data according to the configuration of their calls. Interceptor authors should not assume the
- * type of \p data unless an agreement is made on how it should be used in a particular call
- * setting.
+ * Keys used in |NSError|'s |userInfo| dictionary to store the response headers and trailers sent by
+ * the server.
  */
-- (void)didReceiveData:(id)data;
-
-/**
- * Issued when a call finished. If the call finished successfully, \p error is nil and \p
- * trailingMetadata consists any trailing metadata received from the server. Otherwise, \p error
- * is non-nil and contains the corresponding error information, including gRPC error codes and
- * error descriptions.
- */
-- (void)didCloseWithTrailingMetadata:(nullable NSDictionary *)trailingMetadata
-                               error:(nullable NSError *)error;
-
-/**
- * Issued when flow control is enabled for the call and a message written with GRPCCall2::writeData
- * is passed to gRPC core with SEND_MESSAGE operation.
- */
-- (void)didWriteData;
-
-@end
-
-/**
- * HTTP request parameters. If Protobuf is used, these parameters are automatically generated by
- * Protobuf. If directly using the GRPCCall2 class, users should specify these parameters manually.
- */
-@interface GRPCRequestOptions : NSObject <NSCopying>
-
-- (instancetype)init NS_UNAVAILABLE;
-
-+ (instancetype)new NS_UNAVAILABLE;
-
-/** Initialize with all properties. */
-- (instancetype)initWithHost:(NSString *)host
-                        path:(NSString *)path
-                      safety:(GRPCCallSafety)safety NS_DESIGNATED_INITIALIZER;
-
-/** The host serving the RPC service. */
-@property(copy, readonly) NSString *host;
-/** The path to the RPC call. */
-@property(copy, readonly) NSString *path;
-/**
- * Specify whether the call is idempotent or cachable. gRPC may select different HTTP verbs for the
- * call based on this information. The default verb used by gRPC is POST.
- */
-@property(readonly) GRPCCallSafety safety;
-
-@end
+extern id const kGRPCHeadersKey;
+extern id const kGRPCTrailersKey;
 
 #pragma mark GRPCCall
 
+/** Represents a single gRPC remote call. */
+@interface GRPCCall : GRXWriter
+
 /**
- * A GRPCCall2 object represents an RPC call.
+ * The authority for the RPC. If nil, the default authority will be used. This property must be nil
+ * when Cronet transport is enabled.
  */
-@interface GRPCCall2 : NSObject
-
-- (instancetype)init NS_UNAVAILABLE;
-
-+ (instancetype)new NS_UNAVAILABLE;
+@property (atomic, copy, readwrite) NSString *serverName;
 
 /**
- * Designated initializer for a call.
- * \param requestOptions Protobuf generated parameters for the call.
- * \param responseHandler The object to which responses should be issued.
- * \param callOptions Options for the call.
+ * The timeout for the RPC call in seconds. If set to 0, the call will not timeout. If set to
+ * positive, the gRPC call returns with status GRPCErrorCodeDeadlineExceeded if it is not completed
+ * within \a timeout seconds. A negative value is not allowed.
  */
-- (instancetype)initWithRequestOptions:(GRPCRequestOptions *)requestOptions
-                       responseHandler:(id<GRPCResponseHandler>)responseHandler
-                           callOptions:(nullable GRPCCallOptions *)callOptions
-    NS_DESIGNATED_INITIALIZER;
-/**
- * Convenience initializer for a call that uses default call options (see GRPCCallOptions.m for
- * the default options).
- */
-- (instancetype)initWithRequestOptions:(GRPCRequestOptions *)requestOptions
-                       responseHandler:(id<GRPCResponseHandler>)responseHandler;
+@property NSTimeInterval timeout;
 
 /**
- * Starts the call. This function must only be called once for each instance.
+ * The container of the request headers of an RPC conforms to this protocol, which is a subset of
+ * NSMutableDictionary's interface. It will become a NSMutableDictionary later on.
+ * The keys of this container are the header names, which per the HTTP standard are case-
+ * insensitive. They are stored in lowercase (which is how HTTP/2 mandates them on the wire), and
+ * can only consist of ASCII characters.
+ * A header value is a NSString object (with only ASCII characters), unless the header name has the
+ * suffix "-bin", in which case the value has to be a NSData object.
  */
-- (void)start;
+/**
+ * These HTTP headers will be passed to the server as part of this call. Each HTTP header is a
+ * name-value pair with string names and either string or binary values.
+ *
+ * The passed dictionary has to use NSString keys, corresponding to the header names. The value
+ * associated to each can be a NSString object or a NSData object. E.g.:
+ *
+ * call.requestHeaders = @{@"authorization": @"Bearer ..."};
+ *
+ * call.requestHeaders[@"my-header-bin"] = someData;
+ *
+ * After the call is started, trying to modify this property is an error.
+ *
+ * The property is initialized to an empty NSMutableDictionary.
+ */
+@property(atomic, readonly) NSMutableDictionary *requestHeaders;
 
 /**
- * Cancel the request of this call at best effort. It attempts to notify the server that the RPC
- * should be cancelled, and issue didCloseWithTrailingMetadata:error: callback with error code
- * CANCELED if no other error code has already been issued.
+ * This dictionary is populated with the HTTP headers received from the server. This happens before
+ * any response message is received from the server. It has the same structure as the request
+ * headers dictionary: Keys are NSString header names; names ending with the suffix "-bin" have a
+ * NSData value; the others have a NSString value.
+ *
+ * The value of this property is nil until all response headers are received, and will change before
+ * any of -writeValue: or -writesFinishedWithError: are sent to the writeable.
+ */
+@property(atomic, readonly) NSDictionary *responseHeaders;
+
+/**
+ * Same as responseHeaders, but populated with the HTTP trailers received from the server before the
+ * call finishes.
+ *
+ * The value of this property is nil until all response trailers are received, and will change
+ * before -writesFinishedWithError: is sent to the writeable.
+ */
+@property(atomic, readonly) NSDictionary *responseTrailers;
+
+/**
+ * The request writer has to write NSData objects into the provided Writeable. The server will
+ * receive each of those separately and in order as distinct messages.
+ * A gRPC call might not complete until the request writer finishes. On the other hand, the request
+ * finishing doesn't necessarily make the call to finish, as the server might continue sending
+ * messages to the response side of the call indefinitely (depending on the semantics of the
+ * specific remote method called).
+ * To finish a call right away, invoke cancel.
+ * host parameter should not contain the scheme (http:// or https://), only the name or IP addr
+ * and the port number, for example @"localhost:5050".
+ */
+- (instancetype)initWithHost:(NSString *)host
+                        path:(NSString *)path
+              requestsWriter:(GRXWriter *)requestsWriter NS_DESIGNATED_INITIALIZER;
+
+/**
+ * Finishes the request side of this call, notifies the server that the RPC should be cancelled, and
+ * finishes the response side of the call with an error of code CANCELED.
  */
 - (void)cancel;
 
 /**
- * Send a message to the server. The data is subject to marshaller serialization and compression
- * (marshaller is work in progress).
- */
-- (void)writeData:(id)data;
-
-/**
- * Finish the RPC request and half-close the call. The server may still send messages and/or
- * trailers to the client. The method must only be called once and after start is called.
- */
-- (void)finish;
-
-/**
- * Tell gRPC to receive the next N gRPC messages.
+ * Set the call flag for a specific host path.
  *
- * This method should only be used when flow control is enabled. When flow control is not enabled,
- * this method is a no-op.
+ * Host parameter should not contain the scheme (http:// or https://), only the name or IP addr
+ * and the port number, for example @"localhost:5050".
  */
-- (void)receiveNextMessages:(NSUInteger)numberOfMessages;
++ (void)setCallSafety:(GRPCCallSafety)callSafety host:(NSString *)host path:(NSString *)path;
 
 /**
- * Get a copy of the original call options.
+ * Set the dispatch queue to be used for callbacks.
+ *
+ * This configuration is only effective before the call starts.
  */
-@property(readonly, copy) GRPCCallOptions *callOptions;
+- (void)setResponseDispatchQueue:(dispatch_queue_t)queue;
 
-/** Get a copy of the original request options. */
-@property(readonly, copy) GRPCRequestOptions *requestOptions;
-
+// TODO(jcanizales): Let specify a deadline. As a category of GRXWriter?
 @end
 
-NS_ASSUME_NONNULL_END
+#pragma mark Backwards compatibiity
+
+/** This protocol is kept for backwards compatibility with existing code. */
+DEPRECATED_MSG_ATTRIBUTE("Use NSDictionary or NSMutableDictionary instead.")
+@protocol GRPCRequestHeaders <NSObject>
+@property(nonatomic, readonly) NSUInteger count;
+
+- (id)objectForKeyedSubscript:(id)key;
+- (void)setObject:(id)obj forKeyedSubscript:(id)key;
+
+- (void)removeAllObjects;
+- (void)removeObjectForKey:(id)key;
+@end
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated"
+/** This is only needed for backwards-compatibility. */
+@interface NSMutableDictionary (GRPCRequestHeaders) <GRPCRequestHeaders>
+@end
+#pragma clang diagnostic pop

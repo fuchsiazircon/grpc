@@ -24,13 +24,9 @@
 #include <sstream>
 #include <string>
 
-#ifdef __FreeBSD__
-#include <sys/wait.h>
-#endif
-
 #include <grpc/support/log.h>
 
-#include "src/core/lib/gpr/env.h"
+#include "src/core/lib/support/env.h"
 #include "test/core/util/port.h"
 #include "test/cpp/util/subprocess.h"
 
@@ -48,7 +44,7 @@ std::string as_string(const T& val) {
   return out.str();
 }
 
-static void sighandler(int /*sig*/) {
+static void sighandler(int sig) {
   const int errno_saved = errno;
   if (g_driver != nullptr) g_driver->Interrupt();
   for (int i = 0; i < kNumWorkers; ++i) {
@@ -88,16 +84,12 @@ int main(int argc, char** argv) {
   bool first = true;
 
   for (int i = 0; i < kNumWorkers; i++) {
-    const auto driver_port = grpc_pick_unused_port_or_die();
-    // ServerPort can be used or not later depending on the type of worker
-    // but we like to issue all ports required here to avoid port conflict.
-    const auto server_port = grpc_pick_unused_port_or_die();
+    const auto port = grpc_pick_unused_port_or_die();
     std::vector<std::string> args = {bin_dir + "/qps_worker", "-driver_port",
-                                     as_string(driver_port), "-server_port",
-                                     as_string(server_port)};
+                                     as_string(port)};
     g_workers[i] = new SubProcess(args);
     if (!first) env << ",";
-    env << "localhost:" << driver_port;
+    env << "localhost:" << port;
     first = false;
   }
 
@@ -125,8 +117,9 @@ int main(int argc, char** argv) {
     }
   }
 
-  delete g_driver;
-
+  if (g_driver != nullptr) {
+    delete g_driver;
+  }
   g_driver = nullptr;
   for (int i = 0; i < kNumWorkers; ++i) {
     if (g_workers[i] != nullptr) {

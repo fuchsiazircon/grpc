@@ -17,7 +17,6 @@
  */
 
 #include "test/core/util/parse_hexstring.h"
-
 #include <grpc/support/log.h>
 
 grpc_slice parse_hexstring(const char* hexstring) {
@@ -40,11 +39,10 @@ grpc_slice parse_hexstring(const char* hexstring) {
   temp = 0;
   for (p = hexstring; *p; p++) {
     if (*p >= '0' && *p <= '9') {
-      temp = static_cast<uint8_t>(temp << 4) | static_cast<uint8_t>(*p - '0');
+      temp = (uint8_t)(temp << 4) | (uint8_t)(*p - '0');
       nibbles++;
     } else if (*p >= 'a' && *p <= 'f') {
-      temp =
-          static_cast<uint8_t>(temp << 4) | static_cast<uint8_t>(*p - 'a' + 10);
+      temp = (uint8_t)(temp << 4) | (uint8_t)(*p - 'a' + 10);
       nibbles++;
     }
     if (nibbles == 2) {

@@ -18,18 +18,18 @@
 
 #include <ruby/ruby.h>
 
-#include "rb_channel_credentials.h"
-
 #include <string.h>
 
-#include "rb_call_credentials.h"
-#include "rb_grpc.h"
+#include "rb_channel_credentials.h"
 #include "rb_grpc_imports.generated.h"
 
 #include <grpc/grpc.h>
 #include <grpc/grpc_security.h>
 #include <grpc/support/alloc.h>
 #include <grpc/support/log.h>
+
+#include "rb_call_credentials.h"
+#include "rb_grpc.h"
 
 /* grpc_rb_cChannelCredentials is the ruby class that proxies
    grpc_channel_credentials. */
@@ -48,7 +48,8 @@ typedef struct grpc_rb_channel_credentials {
   grpc_channel_credentials* wrapped;
 } grpc_rb_channel_credentials;
 
-static void grpc_rb_channel_credentials_free_internal(void* p) {
+/* Destroys the credentials instances. */
+static void grpc_rb_channel_credentials_free(void* p) {
   grpc_rb_channel_credentials* wrapper = NULL;
   if (p == NULL) {
     return;
@@ -58,12 +59,6 @@ static void grpc_rb_channel_credentials_free_internal(void* p) {
   wrapper->wrapped = NULL;
 
   xfree(p);
-}
-
-/* Destroys the credentials instances. */
-static void grpc_rb_channel_credentials_free(void* p) {
-  grpc_rb_channel_credentials_free_internal(p);
-  grpc_ruby_shutdown();
 }
 
 /* Protects the mark object from GC */
@@ -95,7 +90,6 @@ static rb_data_type_t grpc_rb_channel_credentials_data_type = {
 /* Allocates ChannelCredential instances.
    Provides safe initial defaults for the instance fields. */
 static VALUE grpc_rb_channel_credentials_alloc(VALUE cls) {
-  grpc_ruby_init();
   grpc_rb_channel_credentials* wrapper = ALLOC(grpc_rb_channel_credentials);
   wrapper->wrapped = NULL;
   wrapper->mark = Qnil;
@@ -153,6 +147,8 @@ static VALUE grpc_rb_channel_credentials_init(int argc, VALUE* argv,
   const char* pem_root_certs_cstr = NULL;
   MEMZERO(&key_cert_pair, grpc_ssl_pem_key_cert_pair, 1);
 
+  grpc_ruby_once_init();
+
   /* "03" == no mandatory arg, 3 optional */
   rb_scan_args(argc, argv, "03", &pem_root_certs, &pem_private_key,
                &pem_cert_chain);
@@ -163,28 +159,15 @@ static VALUE grpc_rb_channel_credentials_init(int argc, VALUE* argv,
     pem_root_certs_cstr = RSTRING_PTR(pem_root_certs);
   }
   if (pem_private_key == Qnil && pem_cert_chain == Qnil) {
-    creds = grpc_ssl_credentials_create(pem_root_certs_cstr, NULL, NULL, NULL);
+    creds = grpc_ssl_credentials_create(pem_root_certs_cstr, NULL, NULL);
   } else {
-    if (pem_private_key == Qnil) {
-      rb_raise(
-          rb_eRuntimeError,
-          "could not create a credentials because pem_private_key is NULL");
-    }
-    if (pem_cert_chain == Qnil) {
-      rb_raise(rb_eRuntimeError,
-               "could not create a credentials because pem_cert_chain is NULL");
-    }
     key_cert_pair.private_key = RSTRING_PTR(pem_private_key);
     key_cert_pair.cert_chain = RSTRING_PTR(pem_cert_chain);
-    creds = grpc_ssl_credentials_create(pem_root_certs_cstr, &key_cert_pair,
-                                        NULL, NULL);
+    creds =
+        grpc_ssl_credentials_create(pem_root_certs_cstr, &key_cert_pair, NULL);
   }
   if (creds == NULL) {
-    rb_raise(rb_eRuntimeError,
-             "the call to grpc_ssl_credentials_create() failed, could not "
-             "create a credentials, see "
-             "https://github.com/grpc/grpc/blob/master/TROUBLESHOOTING.md for "
-             "debugging tips");
+    rb_raise(rb_eRuntimeError, "could not create a credentials, not sure why");
     return Qnil;
   }
   wrapper->wrapped = creds;
@@ -274,13 +257,7 @@ void Init_grpc_channel_credentials() {
 /* Gets the wrapped grpc_channel_credentials from the ruby wrapper */
 grpc_channel_credentials* grpc_rb_get_wrapped_channel_credentials(VALUE v) {
   grpc_rb_channel_credentials* wrapper = NULL;
-  Check_TypedStruct(v, &grpc_rb_channel_credentials_data_type);
   TypedData_Get_Struct(v, grpc_rb_channel_credentials,
                        &grpc_rb_channel_credentials_data_type, wrapper);
   return wrapper->wrapped;
-}
-
-/* Check if v is kind of ChannelCredentials */
-bool grpc_rb_is_channel_credentials(VALUE v) {
-  return rb_typeddata_is_kind_of(v, &grpc_rb_channel_credentials_data_type);
 }

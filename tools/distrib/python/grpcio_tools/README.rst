@@ -3,17 +3,14 @@ gRPC Python Tools
 
 Package for gRPC Python tools.
 
-Supported Python Versions
--------------------------
-Python >= 3.6
-
 Installation
 ------------
 
-The gRPC Python tools package is available for Linux, Mac OS X, and Windows.
+The gRPC Python tools package is available for Linux, Mac OS X, and Windows
+running Python 2.7.
 
-Installing From PyPI
-~~~~~~~~~~~~~~~~~~~~
+From PyPI
+~~~~~~~~~
 
 If you are installing locally...
 
@@ -45,8 +42,8 @@ You might also need to install Cython to handle installation via the source
 distribution if gRPC Python's system coverage with wheels does not happen to
 include your system.
 
-Installing From Source
-~~~~~~~~~~~~~~~~~~~~~~
+From Source
+~~~~~~~~~~~
 
 Building from source requires that you have the Python headers (usually a
 package named :code:`python-dev`) and Cython installed. It further requires a
@@ -56,7 +53,7 @@ GCC-like stuff, but you may end up having a bad time.
 ::
 
   $ export REPO_ROOT=grpc  # REPO_ROOT can be any directory of your choice
-  $ git clone -b RELEASE_TAG_HERE https://github.com/grpc/grpc $REPO_ROOT
+  $ git clone -b $(curl -L https://grpc.io/release) https://github.com/grpc/grpc $REPO_ROOT
   $ cd $REPO_ROOT
   $ git submodule update --init
 
@@ -64,7 +61,7 @@ GCC-like stuff, but you may end up having a bad time.
   $ python ../make_grpcio_tools.py
 
   # For the next command do `sudo pip install` if you get permission-denied errors
-  $ GRPC_PYTHON_BUILD_WITH_CYTHON=1 pip install .
+  $ pip install .
 
 You cannot currently install Python from source on Windows. Things might work
 out for you in MSYS2 (follow the Linux instructions), but it isn't officially
@@ -139,7 +136,7 @@ Given protobuf include directories :code:`$INCLUDE`, an output directory
 
 ::
 
-  $ python -m grpc_tools.protoc -I$INCLUDE --python_out=$OUTPUT --grpc_python_out=$OUTPUT $PROTO_FILES
+  $ python -m grpc.tools.protoc -I$INCLUDE --python_out=$OUTPUT --grpc_python_out=$OUTPUT $PROTO_FILES
 
 To use as a build step in distutils-based projects, you may use the provided
 command class in your :code:`setup.py`:
@@ -149,7 +146,7 @@ command class in your :code:`setup.py`:
   setuptools.setup(
     # ...
     cmdclass={
-      'build_proto_modules': grpc_tools.command.BuildPackageProtos,
+      'build_proto_modules': grpc.tools.command.BuildPackageProtos,
     }
     # ...
   )
@@ -160,7 +157,7 @@ Invocation of the command will walk the project tree and transpile every
 Note that this particular approach requires :code:`grpcio-tools` to be
 installed on the machine before the setup script is invoked (i.e. no
 combination of :code:`setup_requires` or :code:`install_requires` will provide
-access to :code:`grpc_tools.command.BuildPackageProtos` if it isn't already
+access to :code:`grpc.tools.command.BuildPackageProtos` if it isn't already
 installed). One way to work around this can be found in our
 :code:`grpcio-health-checking`
 `package <https://pypi.python.org/pypi/grpcio-health-checking>`_:
@@ -171,7 +168,7 @@ installed). One way to work around this can be found in our
     """Command to generate project *_pb2.py modules from proto files."""
     # ...
     def run(self):
-      from grpc_tools import command
+      from grpc.tools import command
       command.build_package_protos(self.distribution.package_dir[''])
 
 Now including :code:`grpcio-tools` in :code:`setup_requires` will provide the
