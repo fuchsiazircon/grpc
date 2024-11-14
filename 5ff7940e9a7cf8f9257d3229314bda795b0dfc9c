@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "762b63a7_18b88030",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 1
+      },
+      "lineNbr": 10,
+      "author": {
+        "id": 29352
+      },
+      "writtenOn": "2024-11-14T22:17:05Z",
+      "side": 1,
+      "message": "It is not tenable to have to fully patch fuchsia.git\u0027s //build/secondary/third_party/grpc/BUILD.gn into the main here whenever we need to update the gRPC GI pin and avoid a breaking change so instead we have decided to maintain the copy here in sync with //build/secondary/third_party/grpc/BUILD.gn",
+      "revId": "5ff7940e9a7cf8f9257d3229314bda795b0dfc9c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
