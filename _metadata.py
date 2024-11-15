@@ -14,4 +14,8 @@
 
 # AUTO-GENERATED FROM `$REPO_ROOT/templates/_metadata.py.template`!!!
 
+<<<<<<< HEAD   (24cb32 exp commit)
 __version__ = """1.48.0rc1"""
+=======
+__version__ = """1.60.0rc1"""
+>>>>>>> BRANCH (7f4825 [release] bump version to 1.60.0-pre1 (#34924))

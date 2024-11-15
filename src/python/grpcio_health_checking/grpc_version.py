@@ -14,4 +14,8 @@
 
 # AUTO-GENERATED FROM `$REPO_ROOT/templates/src/python/grpcio_health_checking/grpc_version.py.template`!!!
 
+<<<<<<< HEAD   (24cb32 exp commit)
 VERSION = '1.48.0rc1'
+=======
+VERSION = '1.60.0rc1'
+>>>>>>> BRANCH (7f4825 [release] bump version to 1.60.0-pre1 (#34924))
