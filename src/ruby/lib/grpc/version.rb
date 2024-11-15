@@ -14,5 +14,9 @@
 
 # GRPC contains the General RPC module.
 module GRPC
+<<<<<<< HEAD   (2a3b33 Dummy commit to work around gerrit error)
   VERSION = '1.48.0.pre1'
+=======
+  VERSION = '1.60.0.pre1'
+>>>>>>> BRANCH (7f4825 [release] bump version to 1.60.0-pre1 (#34924))
 end
