@@ -22,5 +22,10 @@
 // instead. This file can be regenerated from the template by running
 // `tools/buildgen/generate_projects.sh`.
 
+<<<<<<< HEAD   (fe5178 Empty dummy commit to work around gerrit error)
 #define GRPC_OBJC_VERSION_STRING @"1.48.0-pre1"
 #define GRPC_C_VERSION_STRING @"26.0.0"
+=======
+#define GRPC_OBJC_VERSION_STRING @"1.60.0-pre1"
+#define GRPC_C_VERSION_STRING @"37.0.0"
+>>>>>>> BRANCH (7f4825 [release] bump version to 1.60.0-pre1 (#34924))
