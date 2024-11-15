@@ -6,7 +6,7 @@
 #
 # DO NOT EDIT: This file has been automatically generated from a template.
 #
-# See README.md for more information.
+# See `README.md` for more information.
 
 declare_args() {
   # Compiles with ares.
