@@ -14,5 +14,10 @@
 
 # AUTO-GENERATED FROM `$REPO_ROOT/templates/tools/distrib/python/grpcio_tools/grpc_version.py.template`!!!
 
+<<<<<<< HEAD   (8d87f9 Empty dummy commit to work around gerrit error)
 VERSION = '1.48.0rc1'
 PROTOBUF_VERSION = '3.19.4'
+=======
+VERSION = '1.60.0rc1'
+PROTOBUF_VERSION = '3.25.0'
+>>>>>>> BRANCH (7f4825 [release] bump version to 1.60.0-pre1 (#34924))
