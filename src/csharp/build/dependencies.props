@@ -1,7 +1,12 @@
 <!-- This file is generated -->
 <Project>
   <PropertyGroup>
+<<<<<<< HEAD   (19aa3b dummy commit)
     <GrpcCsharpVersion>2.48.0-pre1</GrpcCsharpVersion>
     <GoogleProtobufVersion>3.19.4</GoogleProtobufVersion>
+=======
+    <GrpcCsharpVersion>2.60.0-pre1</GrpcCsharpVersion>
+    <GoogleProtobufVersion>3.25.0</GoogleProtobufVersion>
+>>>>>>> BRANCH (7f4825 [release] bump version to 1.60.0-pre1 (#34924))
   </PropertyGroup>
 </Project>

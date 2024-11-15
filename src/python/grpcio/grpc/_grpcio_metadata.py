@@ -14,4 +14,8 @@
 
 # AUTO-GENERATED FROM `$REPO_ROOT/templates/src/python/grpcio/grpc/_grpcio_metadata.py.template`!!!
 
+<<<<<<< HEAD   (19aa3b dummy commit)
 __version__ = """1.48.0rc1"""
+=======
+__version__ = """1.60.0rc1"""
+>>>>>>> BRANCH (7f4825 [release] bump version to 1.60.0-pre1 (#34924))
