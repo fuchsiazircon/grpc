@@ -30,8 +30,8 @@
 #include "absl/strings/str_format.h"
 #include "absl/types/optional.h"
 #include "gtest/gtest.h"
+#include "upb/mem/arena.hpp"
 #include "upb/reflection/def.hpp"
-#include "upb/upb.hpp"
 
 #include <grpc/grpc.h>
 
@@ -49,7 +49,7 @@
 #include "src/core/lib/gprpp/ref_counted_ptr.h"
 #include "src/core/lib/iomgr/error.h"
 #include "src/core/lib/iomgr/resolved_address.h"
-#include "src/core/lib/resolver/endpoint_addresses.h"
+#include "src/core/resolver/endpoint_addresses.h"
 #include "src/proto/grpc/testing/xds/v3/address.pb.h"
 #include "src/proto/grpc/testing/xds/v3/base.pb.h"
 #include "src/proto/grpc/testing/xds/v3/endpoint.pb.h"
@@ -71,7 +71,8 @@ class XdsEndpointTest : public ::testing::Test {
  protected:
   XdsEndpointTest()
       : xds_client_(MakeXdsClient()),
-        decode_context_{xds_client_.get(), xds_client_->bootstrap().server(),
+        decode_context_{xds_client_.get(),
+                        *xds_client_->bootstrap().servers().front(),
                         &xds_endpoint_resource_type_test_trace,
                         upb_def_pool_.ptr(), upb_arena_.ptr()} {}
 
@@ -94,7 +95,8 @@ class XdsEndpointTest : public ::testing::Test {
     }
     return MakeRefCounted<XdsClient>(std::move(*bootstrap),
                                      /*transport_factory=*/nullptr,
-                                     /*event_engine=*/nullptr, "foo agent",
+                                     /*event_engine=*/nullptr,
+                                     /*metrics_reporter=*/nullptr, "foo agent",
                                      "foo version");
   }
 
@@ -167,8 +169,7 @@ TEST_F(XdsEndpointTest, MinimumValidConfig) {
                                 .Set(GRPC_ARG_ADDRESS_WEIGHT, 1)
                                 .Set(GRPC_ARG_XDS_HEALTH_STATUS,
                                      XdsHealthStatus::HealthStatus::kUnknown));
-  ASSERT_NE(resource.drop_config, nullptr);
-  EXPECT_TRUE(resource.drop_config->drop_category_list().empty());
+  EXPECT_EQ(resource.drop_config, nullptr);
 }
 
 TEST_F(XdsEndpointTest, EndpointWeight) {
@@ -214,8 +215,7 @@ TEST_F(XdsEndpointTest, EndpointWeight) {
                                 .Set(GRPC_ARG_ADDRESS_WEIGHT, 3)
                                 .Set(GRPC_ARG_XDS_HEALTH_STATUS,
                                      XdsHealthStatus::HealthStatus::kUnknown));
-  ASSERT_NE(resource.drop_config, nullptr);
-  EXPECT_TRUE(resource.drop_config->drop_category_list().empty());
+  EXPECT_EQ(resource.drop_config, nullptr);
 }
 
 TEST_F(XdsEndpointTest, IgnoresLocalityWithNoWeight) {
@@ -263,8 +263,7 @@ TEST_F(XdsEndpointTest, IgnoresLocalityWithNoWeight) {
                                 .Set(GRPC_ARG_ADDRESS_WEIGHT, 1)
                                 .Set(GRPC_ARG_XDS_HEALTH_STATUS,
                                      XdsHealthStatus::HealthStatus::kUnknown));
-  ASSERT_NE(resource.drop_config, nullptr);
-  EXPECT_TRUE(resource.drop_config->drop_category_list().empty());
+  EXPECT_EQ(resource.drop_config, nullptr);
 }
 
 TEST_F(XdsEndpointTest, IgnoresLocalityWithZeroWeight) {
@@ -313,8 +312,7 @@ TEST_F(XdsEndpointTest, IgnoresLocalityWithZeroWeight) {
                                 .Set(GRPC_ARG_ADDRESS_WEIGHT, 1)
                                 .Set(GRPC_ARG_XDS_HEALTH_STATUS,
                                      XdsHealthStatus::HealthStatus::kUnknown));
-  ASSERT_NE(resource.drop_config, nullptr);
-  EXPECT_TRUE(resource.drop_config->drop_category_list().empty());
+  EXPECT_EQ(resource.drop_config, nullptr);
 }
 
 TEST_F(XdsEndpointTest, LocalityWithNoEndpoints) {
@@ -346,8 +344,7 @@ TEST_F(XdsEndpointTest, LocalityWithNoEndpoints) {
   EXPECT_EQ(p.first->sub_zone(), "mysubzone");
   EXPECT_EQ(p.second.lb_weight, 1);
   EXPECT_EQ(p.second.endpoints.size(), 0);
-  ASSERT_NE(resource.drop_config, nullptr);
-  EXPECT_TRUE(resource.drop_config->drop_category_list().empty());
+  EXPECT_EQ(resource.drop_config, nullptr);
 }
 
 TEST_F(XdsEndpointTest, NoLocality) {
@@ -544,8 +541,7 @@ TEST_F(XdsEndpointTest, MultipleAddressesPerEndpoint) {
                                  .Set(GRPC_ARG_ADDRESS_WEIGHT, 1)
                                  .Set(GRPC_ARG_XDS_HEALTH_STATUS,
                                       XdsHealthStatus::HealthStatus::kUnknown));
-  ASSERT_NE(resource.drop_config, nullptr);
-  EXPECT_TRUE(resource.drop_config->drop_category_list().empty());
+  EXPECT_EQ(resource.drop_config, nullptr);
 }
 
 TEST_F(XdsEndpointTest, AdditionalAddressesMissingAddress) {
@@ -735,8 +731,7 @@ TEST_F(XdsEndpointTest, IgnoresMultipleAddressesPerEndpointWhenNotEnabled) {
                                  .Set(GRPC_ARG_ADDRESS_WEIGHT, 1)
                                  .Set(GRPC_ARG_XDS_HEALTH_STATUS,
                                       XdsHealthStatus::HealthStatus::kUnknown));
-  ASSERT_NE(resource.drop_config, nullptr);
-  EXPECT_TRUE(resource.drop_config->drop_category_list().empty());
+  EXPECT_EQ(resource.drop_config, nullptr);
 }
 
 TEST_F(XdsEndpointTest, MissingEndpoint) {

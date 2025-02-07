@@ -129,6 +129,9 @@ LANG_RELEASE_MATRIX = {
             ("v1.56.0", ReleaseInfo()),
             ("v1.57.0", ReleaseInfo()),
             ("v1.58.0", ReleaseInfo()),
+            ("v1.60.0", ReleaseInfo()),
+            ("v1.61.0", ReleaseInfo()),
+            ("v1.62.0", ReleaseInfo()),
         ]
     ),
     "go": OrderedDict(
@@ -292,6 +295,10 @@ LANG_RELEASE_MATRIX = {
             ("v1.57.2", ReleaseInfo(runtimes=["go1.19"])),
             ("v1.58.3", ReleaseInfo(runtimes=["go1.19"])),
             ("v1.59.0", ReleaseInfo(runtimes=["go1.19"])),
+            ("v1.60.1", ReleaseInfo(runtimes=["go1.19"])),
+            ("v1.61.2", ReleaseInfo(runtimes=["go1.19"])),
+            ("v1.62.2", ReleaseInfo(runtimes=["go1.19"])),
+            ("v1.63.2", ReleaseInfo(runtimes=["go1.19"])),
         ]
     ),
     "java": OrderedDict(
@@ -430,7 +437,10 @@ LANG_RELEASE_MATRIX = {
             ("v1.56.0", ReleaseInfo()),
             ("v1.57.2", ReleaseInfo()),
             ("v1.58.0", ReleaseInfo()),
-            ("v1.59.0", ReleaseInfo()),
+            ("v1.59.1", ReleaseInfo()),
+            ("v1.60.1", ReleaseInfo()),
+            ("v1.61.0", ReleaseInfo()),
+            ("v1.63.0", ReleaseInfo()),
         ]
     ),
     "python": OrderedDict(
@@ -753,6 +763,24 @@ LANG_RELEASE_MATRIX = {
                     runtimes=["python"], testcases_file="python__master"
                 ),
             ),
+            (
+                "v1.60.0",
+                ReleaseInfo(
+                    runtimes=["python"], testcases_file="python__master"
+                ),
+            ),
+            (
+                "v1.61.0",
+                ReleaseInfo(
+                    runtimes=["python"], testcases_file="python__master"
+                ),
+            ),
+            (
+                "v1.62.0",
+                ReleaseInfo(
+                    runtimes=["python"], testcases_file="python__master"
+                ),
+            ),
         ]
     ),
     "node": OrderedDict(
@@ -846,6 +874,9 @@ LANG_RELEASE_MATRIX = {
             ("v1.56.0", ReleaseInfo()),
             ("v1.57.0", ReleaseInfo()),
             ("v1.58.0", ReleaseInfo()),
+            ("v1.60.0", ReleaseInfo()),
+            ("v1.61.0", ReleaseInfo()),
+            ("v1.62.0", ReleaseInfo()),
         ]
     ),
     "php": OrderedDict(
@@ -903,6 +934,9 @@ LANG_RELEASE_MATRIX = {
             ("v1.56.0", ReleaseInfo()),
             ("v1.57.0", ReleaseInfo()),
             ("v1.58.0", ReleaseInfo()),
+            ("v1.60.0", ReleaseInfo()),
+            ("v1.61.0", ReleaseInfo()),
+            ("v1.62.0", ReleaseInfo()),
         ]
     ),
     "csharp": OrderedDict(
