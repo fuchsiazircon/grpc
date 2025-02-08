@@ -21,7 +21,11 @@
 
 Pod::Spec.new do |s|
   s.name     = 'gRPC-RxLibrary'
+<<<<<<< HEAD   (7f4825 [release] bump version to 1.60.0-pre1 (#34924))
   version = '1.60.0-pre1'
+=======
+  version = '1.65.0'
+>>>>>>> BRANCH (45479f [Release] Bump version to 1.65.0 (on v1.65.x branch) (#37088)
   s.version  = version
   s.summary  = 'Reactive Extensions library for iOS/OSX.'
   s.homepage = 'https://grpc.io'
@@ -37,6 +41,7 @@ Pod::Spec.new do |s|
   s.osx.deployment_target = '10.12'
   s.tvos.deployment_target = '12.0'
   s.watchos.deployment_target = '6.0'
+  s.visionos.deployment_target = '1.0'
 
   name = 'RxLibrary'
   s.module_name = name

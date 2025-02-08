@@ -42,7 +42,11 @@ Pod::Spec.new do |s|
   # exclamation mark ensures that other "regular" pods will be able to find it as it'll be installed
   # before them.
   s.name     = '!ProtoCompiler-gRPCPlugin'
+<<<<<<< HEAD   (7f4825 [release] bump version to 1.60.0-pre1 (#34924))
   v = '1.60.0-pre1'
+=======
+  v = '1.65.0'
+>>>>>>> BRANCH (45479f [Release] Bump version to 1.65.0 (on v1.65.x branch) (#37088)
   s.version  = v
   s.summary  = 'The gRPC ProtoC plugin generates Objective-C files from .proto services.'
   s.description = <<-DESC
@@ -102,12 +106,13 @@ Pod::Spec.new do |s|
   s.preserve_paths = plugin
 
   # Restrict the protoc version to the one supported by this plugin.
-  s.dependency '!ProtoCompiler', '3.25.0'
+  s.dependency '!ProtoCompiler', '3.26.1'
 
   s.ios.deployment_target = '10.0'
   s.osx.deployment_target = '10.12'
   s.tvos.deployment_target = '12.0'
   s.watchos.deployment_target = '6.0'
+  s.visionos.deployment_target = '1.0'
 
   # Restrict the gRPC runtime version to the one supported by this plugin.
   s.dependency 'gRPC-ProtoRPC', v

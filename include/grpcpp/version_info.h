@@ -19,9 +19,14 @@
 #define GRPCPP_VERSION_INFO_H
 
 #define GRPC_CPP_VERSION_MAJOR 1
-#define GRPC_CPP_VERSION_MINOR 60
+#define GRPC_CPP_VERSION_MINOR 65
 #define GRPC_CPP_VERSION_PATCH 0
+<<<<<<< HEAD   (7f4825 [release] bump version to 1.60.0-pre1 (#34924))
 #define GRPC_CPP_VERSION_TAG "pre1"
 #define GRPC_CPP_VERSION_STRING "1.60.0-pre1"
+=======
+#define GRPC_CPP_VERSION_TAG ""
+#define GRPC_CPP_VERSION_STRING "1.65.0"
+>>>>>>> BRANCH (45479f [Release] Bump version to 1.65.0 (on v1.65.x branch) (#37088)
 
 #endif  // GRPCPP_VERSION_INFO_H

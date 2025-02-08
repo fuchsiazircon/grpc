@@ -20,6 +20,10 @@
 #ifndef VERSION_H
 #define VERSION_H
 
+<<<<<<< HEAD   (7f4825 [release] bump version to 1.60.0-pre1 (#34924))
 #define PHP_GRPC_VERSION "1.60.0RC1"
+=======
+#define PHP_GRPC_VERSION "1.65.0"
+>>>>>>> BRANCH (45479f [Release] Bump version to 1.65.0 (on v1.65.x branch) (#37088)
 
 #endif /* VERSION_H */

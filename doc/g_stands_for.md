@@ -60,3 +60,11 @@
 - 1.58 'g' stands for ['goku'](https://github.com/grpc/grpc/tree/v1.58.x)
 - 1.59 'g' stands for ['generative'](https://github.com/grpc/grpc/tree/v1.59.x)
 - 1.60 'g' stands for ['gjallarhorn'](https://github.com/grpc/grpc/tree/v1.60.x)
+<<<<<<< HEAD   (7f4825 [release] bump version to 1.60.0-pre1 (#34924))
+=======
+- 1.61 'g' stands for ['grand'](https://github.com/grpc/grpc/tree/v1.61.x)
+- 1.62 'g' stands for ['guardian'](https://github.com/grpc/grpc/tree/v1.62.x)
+- 1.63 'g' stands for ['giggle'](https://github.com/grpc/grpc/tree/v1.63.x)
+- 1.64 'g' stands for ['grateful'](https://github.com/grpc/grpc/tree/v1.64.x)
+- 1.65 'g' stands for ['gnarly'](https://github.com/grpc/grpc/tree/v1.65.x)
+>>>>>>> BRANCH (45479f [Release] Bump version to 1.65.0 (on v1.65.x branch) (#37088)

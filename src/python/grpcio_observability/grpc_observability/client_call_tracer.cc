@@ -12,24 +12,22 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include "src/python/grpcio_observability/grpc_observability/client_call_tracer.h"
+#include "client_call_tracer.h"
 
-#include <constants.h>
-#include <observability_util.h>
-#include <python_census_context.h>
 #include <stddef.h>
 
 #include <algorithm>
 #include <vector>
 
 #include "absl/strings/str_cat.h"
-#include "absl/strings/string_view.h"
 #include "absl/time/clock.h"
+#include "constants.h"
+#include "metadata_exchange.h"
+#include "observability_util.h"
+#include "python_observability_context.h"
 
 #include <grpc/slice.h>
 
-#include "src/core/lib/experiments/experiments.h"
-#include "src/core/lib/gprpp/sync.h"
 #include "src/core/lib/slice/slice.h"
 
 namespace grpc_observability {
@@ -44,9 +42,17 @@ constexpr uint32_t
 //
 
 PythonOpenCensusCallTracer::PythonOpenCensusCallTracer(
-    const char* method, const char* trace_id, const char* parent_span_id,
-    bool tracing_enabled)
-    : method_(GetMethod(method)), tracing_enabled_(tracing_enabled) {
+    const char* method, const char* target, const char* trace_id,
+    const char* parent_span_id, const char* identifier,
+    const std::vector<Label>& exchange_labels, bool tracing_enabled,
+    bool add_csm_optional_labels, bool registered_method)
+    : method_(GetMethod(method)),
+      target_(GetTarget(target)),
+      tracing_enabled_(tracing_enabled),
+      add_csm_optional_labels_(add_csm_optional_labels),
+      labels_injector_(exchange_labels),
+      identifier_(identifier),
+      registered_method_(registered_method) {
   GenerateClientContext(absl::StrCat("Sent.", method_),
                         absl::string_view(trace_id),
                         absl::string_view(parent_span_id), &context_);
@@ -56,7 +62,7 @@ void PythonOpenCensusCallTracer::GenerateContext() {}
 
 void PythonOpenCensusCallTracer::RecordAnnotation(
     absl::string_view annotation) {
-  if (!context_.SpanContext().IsSampled()) {
+  if (!context_.GetSpanContext().IsSampled()) {
     return;
   }
   context_.AddSpanAnnotation(annotation);
@@ -64,7 +70,7 @@ void PythonOpenCensusCallTracer::RecordAnnotation(
 
 void PythonOpenCensusCallTracer::RecordAnnotation(
     const Annotation& annotation) {
-  if (!context_.SpanContext().IsSampled()) {
+  if (!context_.GetSpanContext().IsSampled()) {
     return;
   }
 
@@ -83,17 +89,21 @@ PythonOpenCensusCallTracer::~PythonOpenCensusCallTracer() {
   if (PythonCensusStatsEnabled()) {
     context_.Labels().emplace_back(kClientMethod, std::string(method_));
     RecordIntMetric(kRpcClientRetriesPerCallMeasureName, retries_ - 1,
-                    context_.Labels());  // exclude first attempt
+                    context_.Labels(), identifier_, registered_method_,
+                    /*include_exchange_labels=*/true);  // exclude first attempt
     RecordIntMetric(kRpcClientTransparentRetriesPerCallMeasureName,
-                    transparent_retries_, context_.Labels());
+                    transparent_retries_, context_.Labels(), identifier_,
+                    registered_method_, /*include_exchange_labels=*/true);
     RecordDoubleMetric(kRpcClientRetryDelayPerCallMeasureName,
-                       ToDoubleMilliseconds(retry_delay_), context_.Labels());
+                       ToDoubleSeconds(retry_delay_), context_.Labels(),
+                       identifier_, registered_method_,
+                       /*include_exchange_labels=*/true);
   }
 
   if (tracing_enabled_) {
     context_.EndSpan();
     if (IsSampled()) {
-      RecordSpan(context_.Span().ToCensusData());
+      RecordSpan(context_.GetSpan().ToCensusData());
     }
   }
 }
@@ -101,7 +111,7 @@ PythonOpenCensusCallTracer::~PythonOpenCensusCallTracer() {
 PythonCensusContext
 PythonOpenCensusCallTracer::CreateCensusContextForCallAttempt() {
   auto context = PythonCensusContext(absl::StrCat("Attempt.", method_),
-                                     &(context_.Span()), context_.Labels());
+                                     &(context_.GetSpan()), context_.Labels());
   return context;
 }
 
@@ -149,7 +159,10 @@ PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::
     return;
   }
   context_.Labels().emplace_back(kClientMethod, std::string(parent_->method_));
-  RecordIntMetric(kRpcClientStartedRpcsMeasureName, 1, context_.Labels());
+  context_.Labels().emplace_back(kClientTarget, std::string(parent_->target_));
+  RecordIntMetric(kRpcClientStartedRpcsMeasureName, 1, context_.Labels(),
+                  parent_->identifier_, parent_->registered_method_,
+                  /*include_exchange_labels=*/false);
 }
 
 void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::
@@ -173,6 +186,19 @@ void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::
     send_initial_metadata->Set(grpc_core::GrpcTagsBinMetadata(),
                                grpc_core::Slice(tags));
   }
+  parent_->labels_injector_.AddExchangeLabelsToMetadata(send_initial_metadata);
+}
+
+void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::
+    RecordReceivedInitialMetadata(grpc_metadata_batch* recv_initial_metadata) {
+  if (recv_initial_metadata != nullptr &&
+      recv_initial_metadata->get(grpc_core::GrpcTrailersOnly())
+          .value_or(false)) {
+    is_trailers_only_ = true;
+    return;
+  }
+  labels_from_peer_ =
+      parent_->labels_injector_.GetExchangeLabels(recv_initial_metadata);
 }
 
 void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::
@@ -188,6 +214,12 @@ void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::
 std::shared_ptr<grpc_core::TcpTracerInterface> PythonOpenCensusCallTracer::
     PythonOpenCensusCallAttemptTracer::StartNewTcpTrace() {
   return nullptr;
+}
+
+void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::
+    SetOptionalLabel(OptionalLabelKey key,
+                     grpc_core::RefCountedStringValue value) {
+  optional_labels_array_[static_cast<size_t>(key)] = std::move(value);
 }
 
 namespace {
@@ -220,6 +252,10 @@ void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::
   if (!PythonCensusStatsEnabled()) {
     return;
   }
+  if (is_trailers_only_) {
+    labels_from_peer_ =
+        parent_->labels_injector_.GetExchangeLabels(recv_trailing_metadata);
+  }
   auto status_code_ = status.code();
   uint64_t elapsed_time = 0;
   if (recv_trailing_metadata != nullptr) {
@@ -228,27 +264,42 @@ void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::
 
   std::string final_status = absl::StatusCodeToString(status_code_);
   context_.Labels().emplace_back(kClientMethod, std::string(parent_->method_));
+  context_.Labels().emplace_back(kClientTarget, std::string(parent_->target_));
   context_.Labels().emplace_back(kClientStatus, final_status);
+  if (parent_->add_csm_optional_labels_) {
+    parent_->labels_injector_.AddXdsOptionalLabels(
+        /*is_client=*/true, optional_labels_array_, context_.Labels());
+  }
+  for (const auto& label : labels_from_peer_) {
+    context_.Labels().emplace_back(label);
+  }
   RecordDoubleMetric(
       kRpcClientSentBytesPerRpcMeasureName,
       static_cast<double>(transport_stream_stats != nullptr
                               ? transport_stream_stats->outgoing.data_bytes
                               : 0),
-      context_.Labels());
+      context_.Labels(), parent_->identifier_, parent_->registered_method_,
+      /*include_exchange_labels=*/true);
   RecordDoubleMetric(
       kRpcClientReceivedBytesPerRpcMeasureName,
       static_cast<double>(transport_stream_stats != nullptr
                               ? transport_stream_stats->incoming.data_bytes
                               : 0),
-      context_.Labels());
-  RecordDoubleMetric(
-      kRpcClientServerLatencyMeasureName,
-      absl::ToDoubleMilliseconds(absl::Nanoseconds(elapsed_time)),
-      context_.Labels());
+      context_.Labels(), parent_->identifier_, parent_->registered_method_,
+      /*include_exchange_labels=*/true);
+  RecordDoubleMetric(kRpcClientServerLatencyMeasureName,
+                     absl::ToDoubleSeconds(absl::Nanoseconds(elapsed_time)),
+                     context_.Labels(), parent_->identifier_,
+                     parent_->registered_method_,
+                     /*include_exchange_labels=*/true);
   RecordDoubleMetric(kRpcClientRoundtripLatencyMeasureName,
-                     absl::ToDoubleMilliseconds(absl::Now() - start_time_),
-                     context_.Labels());
-  RecordIntMetric(kRpcClientCompletedRpcMeasureName, 1, context_.Labels());
+                     absl::ToDoubleSeconds(absl::Now() - start_time_),
+                     context_.Labels(), parent_->identifier_,
+                     parent_->registered_method_,
+                     /*include_exchange_labels=*/true);
+  RecordIntMetric(kRpcClientCompletedRpcMeasureName, 1, context_.Labels(),
+                  parent_->identifier_, parent_->registered_method_,
+                  /*include_exchange_labels=*/true);
 }
 
 void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::
@@ -262,9 +313,13 @@ void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::RecordEnd(
     context_.Labels().emplace_back(kClientStatus,
                                    StatusCodeToString(status_code_));
     RecordIntMetric(kRpcClientSentMessagesPerRpcMeasureName,
-                    sent_message_count_, context_.Labels());
+                    sent_message_count_, context_.Labels(),
+                    parent_->identifier_, parent_->registered_method_,
+                    /*include_exchange_labels=*/true);
     RecordIntMetric(kRpcClientReceivedMessagesPerRpcMeasureName,
-                    recv_message_count_, context_.Labels());
+                    recv_message_count_, context_.Labels(),
+                    parent_->identifier_, parent_->registered_method_,
+                    /*include_exchange_labels=*/true);
 
     grpc_core::MutexLock lock(&parent_->mu_);
     if (--parent_->num_active_rpcs_ == 0) {
@@ -274,11 +329,11 @@ void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::RecordEnd(
 
   if (parent_->tracing_enabled_) {
     if (status_code_ != absl::StatusCode::kOk) {
-      context_.Span().SetStatus(StatusCodeToString(status_code_));
+      context_.GetSpan().SetStatus(StatusCodeToString(status_code_));
     }
     context_.EndSpan();
     if (IsSampled()) {
-      RecordSpan(context_.Span().ToCensusData());
+      RecordSpan(context_.GetSpan().ToCensusData());
     }
   }
 
@@ -289,7 +344,7 @@ void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::RecordEnd(
 
 void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::
     RecordAnnotation(absl::string_view annotation) {
-  if (!context_.SpanContext().IsSampled()) {
+  if (!context_.GetSpanContext().IsSampled()) {
     return;
   }
   context_.AddSpanAnnotation(annotation);
@@ -297,7 +352,7 @@ void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::
 
 void PythonOpenCensusCallTracer::PythonOpenCensusCallAttemptTracer::
     RecordAnnotation(const Annotation& annotation) {
-  if (!context_.SpanContext().IsSampled()) {
+  if (!context_.GetSpanContext().IsSampled()) {
     return;
   }
 
