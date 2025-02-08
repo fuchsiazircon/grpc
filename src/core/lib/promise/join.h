@@ -15,13 +15,13 @@
 #ifndef GRPC_SRC_CORE_LIB_PROMISE_JOIN_H
 #define GRPC_SRC_CORE_LIB_PROMISE_JOIN_H
 
-#include <grpc/support/port_platform.h>
-
 #include <stdlib.h>
 
 #include <tuple>
 
 #include "absl/meta/type_traits.h"
+
+#include <grpc/support/port_platform.h>
 
 #include "src/core/lib/promise/detail/join_state.h"
 #include "src/core/lib/promise/map.h"
@@ -43,6 +43,10 @@ struct JoinTraits {
   template <typename R, typename T>
   static R EarlyReturn(T) {
     abort();
+  }
+  template <typename... A>
+  static std::tuple<A...> FinalReturn(A... a) {
+    return std::make_tuple(std::move(a)...);
   }
 };
 
