@@ -39,7 +39,7 @@ struct JoinState<Traits, ${",".join(f"P{i}" for i in range(0,n))}> {
 % endfor
   }
   JoinState(const JoinState& other) {
-    GPR_ASSERT(other.ready.none());
+    CHECK(other.ready.none());
 % for i in range(0,n):
     Construct(&promise${i}, other.promise${i});
 % endfor
@@ -69,14 +69,12 @@ struct JoinState<Traits, ${",".join(f"P{i}" for i in range(0,n))}> {
   Poll<Result> PollOnce() {
 % for i in range(0,n):
     if (!ready.is_set(${i})) {
-      if (grpc_trace_promise_primitives.enabled()) {
-        gpr_log(GPR_DEBUG, "join[%p]: begin poll joint ${i+1}/${n}", this);
-      }
+      GRPC_TRACE_VLOG(promise_primitives, 2) << "join[" << this << "]: begin poll joint ${i+1}/${n}";
       auto poll = promise${i}();
-      if (grpc_trace_promise_primitives.enabled()) {
+      if (GRPC_TRACE_FLAG_ENABLED(promise_primitives)) {
         auto* p = poll.value_if_ready();
-        gpr_log(GPR_DEBUG, "join[%p]: joint ${i+1}/${n} %s", this, 
-                p != nullptr? (Traits::IsOk(*p)? "ready" : "early-error") : "pending");
+        VLOG(2) << "join[" << this << "]: joint ${i+1}/${n} "
+                << (p != nullptr ? (Traits::IsOk(*p)? "ready" : "early-error") : "pending");
       }
       if (auto* p = poll.value_if_ready()) {
         if (Traits::IsOk(*p)) {
@@ -87,12 +85,12 @@ struct JoinState<Traits, ${",".join(f"P{i}" for i in range(0,n))}> {
           return Traits::template EarlyReturn<Result>(std::move(*p));
         }
       }
-    } else if (grpc_trace_promise_primitives.enabled()) {
-      gpr_log(GPR_DEBUG, "join[%p]: joint ${i+1}/${n} already ready", this);
+    } else if (GRPC_TRACE_FLAG_ENABLED(promise_primitives)) {
+      VLOG(2) << "join[" << this << "]: joint ${i+1}/${n} already ready";
     }
 % endfor
     if (ready.all()) {
-      return Result{std::make_tuple(${",".join(f"std::move(result{i})" for i in range(0,n))})};
+      return Traits::FinalReturn(${",".join(f"std::move(result{i})" for i in range(0,n))});
     }
     return Pending{};
   }
@@ -108,15 +106,17 @@ front_matter = """
 
 #include <grpc/support/port_platform.h>
 
+#include "absl/log/check.h"
+#include "absl/log/log.h"
+
+#include "src/core/lib/debug/trace.h"
 #include "src/core/lib/gprpp/construct_destruct.h"
 #include "src/core/lib/promise/detail/promise_like.h"
 #include "src/core/lib/promise/poll.h"
 #include "src/core/lib/gprpp/bitset.h"
-#include <grpc/support/log.h>
 #include <tuple>
 #include <type_traits>
 #include <utility>
-#include "src/core/lib/promise/trace.h"
 
 namespace grpc_core {
 namespace promise_detail {
