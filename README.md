@@ -102,3 +102,27 @@ WebJS                | [grpc-web](https://github.com/grpc/grpc-web)
 Dart                 | [grpc-dart](https://github.com/grpc/grpc-dart)
 .NET (pure C# impl.) | [grpc-dotnet](https://github.com/grpc/grpc-dotnet)
 Swift                | [grpc-swift](https://github.com/grpc/grpc-swift)
+
+## Upreving gRPC in Fuchsia
+
+The gRPC build configuration is managed within `//build/secondary/third_party/grpc` in the Fuchsia source tree (`fuchsia.git`).  The revision points to an upstream gRPC commit hash.
+
+Upreving gRPC requires updating `//build/secondary/third_party/grpc/BUILD.gn` to align with the target version and updating the gRPC GI pin. However, these updates requires breaking changes. To avoid this, we maintain a copy of the source of target gRPC version's in the main branch in sync with `//build/secondary/third_party/grpc/BUILD.gn`.
+
+### Update Steps
+
+1. Generate the `BUILD.gn` file for the target gRPC version, following the instructions in `//build/secondary/third_party/grpc/README.md`.
+
+2. Merge changes from the target version:
+    ```bash
+    cd $FUCHSIA_DIR/third_party/grpc
+    git checkout origin/main -b ${USER}-grpc-update
+    git merge -X theirs <target-version-commit-hash>
+    cp $FUCHSIA_DIR/build/secondary/third_party/grpc/BUILD.gn BUILD.gn
+    ```
+
+3. After merging the changes in step 2, pin the gRPC GI pin to the commit hash of the merge commit created in the previous step.
+
+4. Merge the changes from the generated `BUILD.gn` file (from Step 1) into fuchsia.git.
+
+5. Pin the gRPC GI pin to the upstream target gRPC commit hash.
