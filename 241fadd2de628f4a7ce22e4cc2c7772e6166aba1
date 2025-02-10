@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "79cb8d90_c3364698",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 6
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 29352
+      },
+      "writtenOn": "2025-02-10T23:52:38Z",
+      "side": 1,
+      "message": "let\u0027s move it to fuchsia.git\u0027s //build/secondary/third_party/grpc/README.md as this one is a mirror of the upstream README.md",
+      "revId": "241fadd2de628f4a7ce22e4cc2c7772e6166aba1",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
